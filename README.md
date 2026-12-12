@@ -21,10 +21,12 @@ Build it on the platform you want to run it on (macOS or Linux), with [Bun](http
 ```sh
 git clone <this repo> && cd diffeon
 bun install
-bun run build                                  # → dist/diffeon
-install -m 755 dist/diffeon ~/.local/bin/      # or any directory on your PATH
+bun run install-bin            # builds dist/diffeon and copies it to ~/.local/bin
 diffeon --version
 ```
+
+To install elsewhere, pass a directory (`bun run install-bin /usr/local/bin`) or set
+`DIFFEON_INSTALL_DIR`. `bun run build` alone only builds `dist/diffeon`.
 
 `bun run smoke` builds the binary and checks it end to end against a throwaway git repository
 (`ops`, the UI bundle, `--watch`, `note`, `focus`, `wait`).
@@ -132,8 +134,11 @@ After finishing a changeset, check and present it:
 ## Development
 
 ```sh
+bun run dev ops --json     # run the CLI from source, with any arguments
 bun test
 bun run typecheck
+bun run smoke              # build the binary and test it end to end
+bun run install-bin        # build and install the binary
 ```
 
 See `CLAUDE.md` for architecture and conventions.

@@ -126,8 +126,9 @@ bun install
 bun test
 bun run typecheck
 UPDATE_FIXTURES=1 bun test              # regenerate expected.json snapshots
-bun run src/cli/main.ts ops --json      # dev run (inside some git repo)
+bun run dev ops --json                  # run from source (inside some git repo)
 bun run build                           # single binary in dist/
+bun run install-bin [<dir>]             # build + copy to ~/.local/bin (or <dir>)
 ```
 
 ## Plans and roadmap
@@ -144,7 +145,7 @@ until a review is sent, so skip steps 3–4 in unattended runs and say so in the
 
 Present with a stable build, not the code under change: the `diffeon` on `PATH` (a release binary
 built from an earlier commit). If it is missing, say so and fall back to
-`bun run src/cli/main.ts`, knowing that a broken change may then break its own review.
+`bun run dev`, knowing that a broken change may then break its own review.
 
 1. `diffeon ops --json` and check the detected ops match what you claim (a pure move shows `move`
    ops with `pure: true`; a rename shows a `rename` op and no other edits on those lines).

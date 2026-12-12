@@ -4,12 +4,16 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "bin": { "diffeon": "src/cli/main.ts" },
+  "bin": {
+    "diffeon": "src/cli/main.ts"
+  },
   "scripts": {
+    "dev": "bun run src/cli/main.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "build": "bun build src/cli/main.ts --compile --minify --sourcemap --outfile dist/diffeon",
-    "smoke": "bun scripts/smoke-binary.ts"
+    "smoke": "bun scripts/smoke-binary.ts",
+    "install-bin": "bun run build && bun scripts/install-bin.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
