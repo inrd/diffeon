@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { SESSION_ID, type SessionRecord } from "../types/session.ts";
@@ -36,4 +36,32 @@ export function readSession(id: string): SessionRecord | null {
 
 export function removeSession(id: string): void {
   if (SESSION_ID.test(id)) rmSync(join(sessionsDir(), `${id}.json`), { force: true });
+}
+
+/** Every registered session, newest first. Unreadable records are skipped. */
+export function listSessions(): SessionRecord[] {
+  let names: string[];
+  try {
+    names = readdirSync(sessionsDir());
+  } catch {
+    return [];
+  }
+  const out: SessionRecord[] = [];
+  for (const n of names) {
+    if (!n.endsWith(".json")) continue;
+    const r = readSession(n.slice(0, -".json".length));
+    if (r) out.push(r);
+  }
+  return out.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+/** Whether the process that registered a session still runs. */
+export function isAlive(r: SessionRecord): boolean {
+  try {
+    process.kill(r.pid, 0);
+    return true;
+  } catch (e) {
+    // EPERM: it exists but belongs to someone else.
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
 }

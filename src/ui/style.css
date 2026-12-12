@@ -71,3 +71,29 @@ input[type="range"] { flex: 1; accent-color: var(--sky); }
 #sizer { pointer-events: none; }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 15px; }
 .status { position: fixed; right: 14px; bottom: 14px; background: var(--pink); color: #2a0612; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+
+/* Review */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.review { border-top: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 8px; max-height: 55vh; overflow: auto; }
+.review h2 { font-size: 13px; font-weight: 600; margin: 0; }
+.hint { margin: 0; font-size: 12px; }
+#comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.comment { background: var(--panel); border-radius: 8px; padding: 6px 8px; font-size: 13px; display: grid; gap: 2px; }
+.comment .at { display: flex; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--dim); flex: none; }
+.comment .at button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--sky); font: inherit; text-align: left; overflow-wrap: anywhere; }
+.comment .at .del { margin-left: auto; color: var(--dim); }
+.comment .at .del:hover { color: var(--pink); }
+.comment .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.verdict { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.verdict input { accent-color: var(--sky); }
+textarea {
+  font: 13px/1.4 var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 8px; resize: vertical; width: 100%;
+}
+.send { width: 100%; }
+.waiting { color: var(--mint); }
+.ghost.text { padding: 0 10px; }
+.composer { display: grid; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--bg); }
+.composer-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 12px; }
+.composer-head .path { font-size: 13px; }
+.composer-actions { display: flex; gap: 8px; }

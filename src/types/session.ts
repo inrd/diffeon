@@ -1,4 +1,5 @@
 import type { FileOps } from "./ops.ts";
+import type { ReviewDraft } from "./comments.ts";
 import type { FormatVersion } from "./version.ts";
 
 /**
@@ -37,10 +38,48 @@ export interface ReviewFile {
 }
 
 /** Server → browser messages on the session WebSocket. */
-export type ServerMessage = {
+export type ServerMessage = ChangesetMessage | SentMessage | RejectedMessage | WaitingMessage;
+
+export interface ChangesetMessage {
   version: FormatVersion;
   type: "changeset";
   session: string;
   source: { before: string; after: string };
   files: ReviewFile[];
-};
+}
+
+/** The review was accepted; it goes to the waiting agent, or to the next `diffeon wait`. */
+export interface SentMessage {
+  version: FormatVersion;
+  type: "sent";
+  sentAt: string;
+  /** True when an agent was already waiting and has received it. */
+  delivered: boolean;
+}
+
+/** The review was refused (malformed); nothing was sent. */
+export interface RejectedMessage {
+  version: FormatVersion;
+  type: "rejected";
+  reason: string;
+}
+
+/** How many `diffeon wait` calls are blocked on this session right now. */
+export interface WaitingMessage {
+  version: FormatVersion;
+  type: "waiting";
+  agents: number;
+}
+
+/** Browser → server messages on the session WebSocket. */
+export interface SendReviewMessage {
+  version: FormatVersion;
+  type: "review";
+  review: ReviewDraft;
+}
+
+/** What `POST /api/wait` answers when the session ends before a review is sent (HTTP 410). */
+export interface ClosedUnsent {
+  version: FormatVersion;
+  closed: true;
+}

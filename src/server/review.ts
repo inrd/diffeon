@@ -1,0 +1,41 @@
+import { REVIEW_LIMITS, VERDICTS, type ReviewComment, type ReviewDraft, type Side, type Verdict } from "../types/comments.ts";
+import type { FileOps } from "../types/ops.ts";
+
+/**
+ * Checks a review draft from the browser against the changeset. Returns the cleaned draft (unknown
+ * fields dropped) or a reason it was refused. The browser is trusted to be ours, but the agent
+ * acts on this JSON, so nothing malformed gets through.
+ */
+export function parseReviewDraft(raw: unknown, files: readonly FileOps[]): ReviewDraft | string {
+  if (!isObject(raw)) return "review must be an object";
+  const { verdict, summary, comments } = raw;
+  if (typeof verdict !== "string" || !VERDICTS.includes(verdict as Verdict)) return `verdict must be one of ${VERDICTS.join(", ")}`;
+  if (typeof summary !== "string") return "summary must be a string";
+  if (summary.length > REVIEW_LIMITS.text) return "summary is too long";
+  if (!Array.isArray(comments)) return "comments must be an array";
+  if (comments.length > REVIEW_LIMITS.comments) return "too many comments";
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const out: ReviewComment[] = [];
+  for (const [i, c] of comments.entries()) {
+    const at = `comments[${i}]`;
+    if (!isObject(c)) return `${at} must be an object`;
+    const f = typeof c.file === "string" ? byPath.get(c.file) : undefined;
+    if (!f) return `${at}.file is not a file of this changeset`;
+    if (c.side !== "before" && c.side !== "after") return `${at}.side must be before or after`;
+    const side: Side = c.side;
+    const lines = c.lines;
+    const count = f[side].lines;
+    if (!isObject(lines) || !isLine(lines.start) || !isLine(lines.end) || lines.start > lines.end || lines.end > count)
+      return `${at}.lines must be a range inside the ${side} side (1..${count})`;
+    if (c.op !== undefined && (typeof c.op !== "string" || !f.ops.some((o) => o.id === c.op))) return `${at}.op is not an op of ${f.path}`;
+    if (typeof c.body !== "string" || c.body.trim() === "") return `${at}.body must be a non-empty string`;
+    if (c.body.length > REVIEW_LIMITS.text) return `${at}.body is too long`;
+    const comment: ReviewComment = { file: f.path, side, lines: { start: lines.start, end: lines.end }, body: c.body };
+    if (typeof c.op === "string") comment.op = c.op;
+    out.push(comment);
+  }
+  return { verdict: verdict as Verdict, summary, comments: out };
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isLine = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1;

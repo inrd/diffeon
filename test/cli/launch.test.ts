@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "../../src/cli/exit-codes.ts";
-import { SESSION_ID, type LaunchResult, type ServerMessage, type SessionRecord } from "../../src/types/session.ts";
+import { SESSION_ID, type ChangesetMessage, type LaunchResult, type SessionRecord } from "../../src/types/session.ts";
 
 const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const fixture = (name: string, side: "before" | "after") => readFileSync(join(import.meta.dir, "..", "fixtures", name, `${side}.ts`), "utf8");
@@ -60,11 +60,11 @@ async function launch(cwd: string, ...args: string[]) {
   return { p, line: out.split("\n")[0]!.trim(), rest };
 }
 
-function receive(url: string): Promise<ServerMessage> {
+function receive(url: string): Promise<ChangesetMessage> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
     ws.onmessage = (e) => {
-      resolve(JSON.parse(String(e.data)) as ServerMessage);
+      resolve(JSON.parse(String(e.data)) as ChangesetMessage);
       ws.close();
     };
     ws.onerror = () => reject(new Error("socket refused"));

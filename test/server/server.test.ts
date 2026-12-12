@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { diffFile } from "../../src/engine/index.ts";
 import { startServer, type ReviewServer } from "../../src/server/server.ts";
 import { newSessionId } from "../../src/server/sessions.ts";
-import { SESSION_ID, type ServerMessage } from "../../src/types/session.ts";
+import { SESSION_ID, type ChangesetMessage } from "../../src/types/session.ts";
 
 const before = "const a = 1;\nconst b = 2;\n";
 const after = "const b = 2;\nconst a = 1;\n";
 const session = newSessionId();
-const message: ServerMessage = {
+const message: ChangesetMessage = {
   version: 1,
   type: "changeset",
   session,

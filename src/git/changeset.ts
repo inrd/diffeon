@@ -34,6 +34,15 @@ function git(cwd: string, args: string[]): Uint8Array {
 }
 const gitText = (cwd: string, args: string[]) => decoder.decode(git(cwd, args));
 
+/** Root of the repository `cwd` is in, or null outside a repository. */
+export function repoRoot(cwd: string): string | null {
+  try {
+    return gitText(cwd, ["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    return null;
+  }
+}
+
 /** Parse a range argument list the way `git diff` does: none, "A", "A..B", "A...B" or "A B". */
 export function parseRevs(args: string[]): ChangeSpec {
   if (args.length === 0) return { kind: "worktree" };

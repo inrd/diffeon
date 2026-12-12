@@ -1,0 +1,99 @@
+import { realpathSync } from "node:fs";
+import { repoRoot } from "../../git/changeset.ts";
+import { isAlive, listSessions, readSession, removeSession } from "../../server/sessions.ts";
+import type { ReviewDocument } from "../../types/comments.ts";
+import { SESSION_ID, type SessionRecord } from "../../types/session.ts";
+import { parseArgs, UsageError, type ParsedArgs } from "../args.ts";
+import { ExitCode } from "../exit-codes.ts";
+import { fail, log, printJson } from "../io.ts";
+
+export const WAIT_HELP = `usage: diffeon wait [--session <id>] [--json]`;
+
+/**
+ * `diffeon wait`: block until the human presses "Send to agent", print the review document, exit 0.
+ * Without `--session`, waits on the newest running session of the repository `cwd` is in (any
+ * session, outside a repository). Output is always JSON.
+ */
+export async function waitCommand(argv: string[], cwd: string): Promise<number> {
+  let args: ParsedArgs;
+  try {
+    args = parseArgs(argv, { flags: ["json"], options: ["session"] });
+    if (args.positionals.length || args.rest.length) throw new UsageError(`unexpected argument '${[...args.positionals, ...args.rest][0]}'`);
+    const id = args.options.get("session");
+    if (id !== undefined && !SESSION_ID.test(id)) throw new UsageError(`--session must be 16 hex characters, got '${id}'`);
+  } catch (e) {
+    if (e instanceof UsageError) {
+      fail("usage", `${e.message}\n${WAIT_HELP}`, true);
+      return ExitCode.Usage;
+    }
+    throw e;
+  }
+
+  const id = args.options.get("session");
+  let record: SessionRecord | null;
+  if (id !== undefined) {
+    record = readSession(id);
+    if (!record) {
+      fail("session_not_found", `no session ${id}`, true);
+      return ExitCode.SessionNotFound;
+    }
+    if (!isAlive(record)) {
+      removeSession(id);
+      return closedUnsent(id);
+    }
+  } else {
+    record = newestSession(cwd);
+    if (!record) {
+      fail("session_not_found", "no running diffeon session for this repository; pass --session <id>", true);
+      return ExitCode.SessionNotFound;
+    }
+  }
+
+  log(`waiting for the review of session ${record.session}`);
+  let res: Response;
+  try {
+    // Bun-specific: no client-side timeout, the human takes as long as they take.
+    const init = { method: "POST", timeout: false } as RequestInit;
+    res = await fetch(`http://127.0.0.1:${record.port}/api/wait?session=${record.session}`, init);
+  } catch {
+    return closedUnsent(record.session);
+  }
+  if (res.status === 200) {
+    let doc: ReviewDocument;
+    try {
+      doc = (await res.json()) as ReviewDocument;
+    } catch {
+      return closedUnsent(record.session);
+    }
+    printJson(doc);
+    log(`review received: ${doc.verdict}, ${doc.comments.length} comment(s)`);
+    return ExitCode.Ok;
+  }
+  // 410: the session ended unsent. 404 / 403: whatever holds that port now is not this session.
+  return closedUnsent(record.session);
+}
+
+function closedUnsent(session: string): number {
+  fail("session_closed", `session ${session} closed without a review being sent`, true);
+  return ExitCode.SessionClosedUnsent;
+}
+
+/** The newest live session for the repository at `cwd`; stale records are cleaned up on the way. */
+function newestSession(cwd: string): SessionRecord | null {
+  const root = repoRoot(cwd);
+  const same = (a: string, b: string) => {
+    try {
+      return realpathSync(a) === realpathSync(b);
+    } catch {
+      return a === b;
+    }
+  };
+  for (const r of listSessions()) {
+    if (!isAlive(r)) {
+      removeSession(r.session);
+      continue;
+    }
+    if (root === null || same(r.root, root)) return r;
+  }
+  return null;
+}

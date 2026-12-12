@@ -1,7 +1,7 @@
 import { GitError, readChangeset } from "../../git/changeset.ts";
 import { startServer, type ReviewServer } from "../../server/server.ts";
 import { newSessionId, removeSession, writeSession } from "../../server/sessions.ts";
-import type { LaunchResult, ServerMessage } from "../../types/session.ts";
+import type { ChangesetMessage, LaunchResult } from "../../types/session.ts";
 import { FORMAT_VERSION } from "../../types/version.ts";
 import { parseArgs, UsageError, type ParsedArgs } from "../args.ts";
 import { ExitCode } from "../exit-codes.ts";
@@ -37,7 +37,7 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
     throw e;
   }
 
-  let message: ServerMessage;
+  let message: ChangesetMessage;
   const session = newSessionId();
   let root: string;
   try {

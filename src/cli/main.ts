@@ -2,6 +2,7 @@
 import { FORMAT_VERSION } from "../types/version.ts";
 import { opsCommand } from "./commands/ops.ts";
 import { reviewCommand } from "./commands/review.ts";
+import { waitCommand } from "./commands/wait.ts";
 import { ExitCode } from "./exit-codes.ts";
 import { fail, log, printJson } from "./io.ts";
 
@@ -13,6 +14,8 @@ usage:
   diffeon [<rev-range> | --staged | --worktree] [--no-open] [--port <n>]
                                                   open the review UI; prints {url, session}
   diffeon ops [<rev-range> ...] [--json]          print detected operations per file
+  diffeon wait [--session <id>] [--json]          block until the review is sent; print it
+                                                  exit 4: session closed unsent, 5: no such session
   diffeon --version
 
 Results are JSON on stdout; logs go to stderr.`;
@@ -31,6 +34,7 @@ export async function run(argv: string[], cwd = process.cwd()): Promise<number> 
     case "ops":
       return opsCommand(rest, cwd);
     case "wait":
+      return waitCommand(rest, cwd);
     case "note":
     case "focus":
       fail("not_implemented", `'${cmd}' is not implemented yet`, argv.includes("--json"));

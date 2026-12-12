@@ -1,0 +1,52 @@
+import type { LineRange } from "./ops.ts";
+import type { FormatVersion } from "./version.ts";
+
+/**
+ * Comments format, version 1: the human's review, sent from the UI with "Send to agent" and
+ * printed by `diffeon wait`. Changes after milestone 3 must be additive.
+ *
+ * Conventions are the ops format's: lines are 1-based and ranges are inclusive.
+ */
+
+/** Which text a comment's lines refer to: the file before the change or after it. */
+export type Side = "before" | "after";
+
+export type Verdict = "approve" | "changes_requested" | "none";
+
+export const VERDICTS: readonly Verdict[] = ["approve", "changes_requested", "none"];
+
+export interface ReviewComment {
+  /** Path of the file in the changeset (its `path` in the ops; the new path for a renamed file). */
+  file: string;
+  side: Side;
+  lines: LineRange;
+  /** Id of the op the comment is about (`op-<n>` of that file's ops), when there is one. */
+  op?: string;
+  /** Markdown. Never empty. */
+  body: string;
+}
+
+/** What the browser sends; the server stamps it into a ReviewDocument. */
+export interface ReviewDraft {
+  verdict: Verdict;
+  /** Overall free text. May be empty. */
+  summary: string;
+  comments: ReviewComment[];
+}
+
+/** What `diffeon wait` prints on stdout. */
+export interface ReviewDocument extends ReviewDraft {
+  version: FormatVersion;
+  session: string;
+  /** What was compared, as in the ops document. */
+  source: { before: string; after: string };
+  /** ISO 8601. */
+  sentAt: string;
+}
+
+/** Limits the server enforces on a draft. */
+export const REVIEW_LIMITS = {
+  comments: 1000,
+  /** Characters, per comment body and for the summary. */
+  text: 64 * 1024,
+} as const;
