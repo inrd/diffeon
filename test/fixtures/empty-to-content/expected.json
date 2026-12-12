@@ -1,0 +1,44 @@
+{
+  "language": "javascript",
+  "before": {
+    "lines": 0,
+    "eol": "none",
+    "finalNewline": false
+  },
+  "after": {
+    "lines": 17,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "ops": [
+    {
+      "id": "op-1",
+      "kind": "insert",
+      "before": null,
+      "after": {
+        "start": 1,
+        "end": 17
+      },
+      "trivial": false
+    }
+  ],
+  "summary": {
+    "ops": {
+      "same": 0,
+      "shift": 0,
+      "move": 0,
+      "edit": 0,
+      "rename": 0,
+      "delete": 0,
+      "insert": 1
+    },
+    "changedLines": {
+      "deleted": 0,
+      "inserted": 14
+    },
+    "classic": {
+      "deleted": 0,
+      "added": 17
+    }
+  }
+}

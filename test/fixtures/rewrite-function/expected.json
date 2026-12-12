@@ -1,0 +1,78 @@
+{
+  "language": "python",
+  "before": {
+    "lines": 16,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "after": {
+    "lines": 11,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "ops": [
+    {
+      "id": "op-1",
+      "kind": "same",
+      "before": {
+        "start": 1,
+        "end": 4
+      },
+      "after": {
+        "start": 1,
+        "end": 4
+      }
+    },
+    {
+      "id": "op-2",
+      "kind": "delete",
+      "before": {
+        "start": 5,
+        "end": 12
+      },
+      "after": null,
+      "trivial": false
+    },
+    {
+      "id": "op-3",
+      "kind": "insert",
+      "before": null,
+      "after": {
+        "start": 5,
+        "end": 7
+      },
+      "trivial": false
+    },
+    {
+      "id": "op-4",
+      "kind": "same",
+      "before": {
+        "start": 13,
+        "end": 16
+      },
+      "after": {
+        "start": 8,
+        "end": 11
+      }
+    }
+  ],
+  "summary": {
+    "ops": {
+      "same": 2,
+      "shift": 0,
+      "move": 0,
+      "edit": 0,
+      "rename": 0,
+      "delete": 1,
+      "insert": 1
+    },
+    "changedLines": {
+      "deleted": 8,
+      "inserted": 3
+    },
+    "classic": {
+      "deleted": 8,
+      "added": 3
+    }
+  }
+}

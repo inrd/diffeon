@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diff as motion</title>
+<meta name="claude:search" content="An interactive proof of concept that shows a code diff as an animation instead of red and green lines. Tokens slide from the old version to the new one, so moved blocks, renamed identifiers, deletions and insertions read as motion. A timeline scrubber, play button and a classic unified-diff view sit beside a summary of detected operations, and you can paste your own before and after text. Similar to Keynote Magic Move applied to code review.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--panel:#0e2f52;--line:#1b4470;--ink:#f3f8fd;--dim:#9db6cf;--sky:#8fd3ff;--pink:#ff5c8a;--mint:#5ee6a8;--vio:#c3a6ff;--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:300;line-height:1.05;margin:0}
+button,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:28px 0 18px}
+header h1{font-size:clamp(32px,5vw,52px)}
+header p{color:var(--dim);max-width:68ch;margin:10px 0 0}
+</style>
+<header class="wrap">
+  <h1>Diff as motion</h1>
+  <p>Instead of red and green lines, the old code turns into the new code. Lines that only shifted glide into place, moved blocks travel along an arc, renamed identifiers cross-fade, and real deletions and insertions fade out and in. Drag the timeline, or press Space to play.</p>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:14px;overflow:hidden}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+.tabs{display:flex;background:var(--bg);border-radius:10px;padding:3px}
+.tabs button,.btn{border:0;background:none;padding:0 14px;min-height:40px;border-radius:8px;cursor:pointer;color:var(--dim)}
+.tabs button[aria-pressed=true]{background:var(--line);color:var(--ink)}
+.btn{background:var(--sky);color:#062038;font-weight:600;min-width:92px}
+.scrub{flex:1 1 220px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim)}
+input[type=range]{flex:1;accent-color:var(--sky);height:44px}
+label.chk{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--dim);min-height:44px;cursor:pointer}
+.stagebox{overflow:auto;padding:18px 0 22px}
+.stage{position:relative;font:14px/22px var(--mono);margin:0 18px;transition:height .15s}
+.stage span{position:absolute;top:0;left:0;white-space:pre;will-change:transform,opacity}
+.stage .lb{position:absolute;left:-18px;right:-18px;height:22px;border-left:3px solid transparent}
+.k{color:var(--sky)}.p{color:var(--dim)}.n{color:#ffd1dc}
+.del{color:var(--pink)}.ins{color:var(--mint)}.rn{color:var(--vio)}
+pre.classic{margin:0;padding:18px;font:14px/22px var(--mono);overflow:auto}
+pre.classic div{padding:0 8px;border-left:3px solid transparent}
+pre.classic .m{background:rgba(255,92,138,.14);border-color:var(--pink)}
+pre.classic .a{background:rgba(94,230,168,.12);border-color:var(--mint)}
+.note{font-size:13px;color:var(--dim);padding:0 18px 14px}
+</style>
+<main class="wrap main">
+  <section class="card" aria-label="Diff viewer">
+    <div class="bar">
+      <div class="tabs" role="group" aria-label="View">
+        <button id="tMorph" aria-pressed="true">Morph</button>
+        <button id="tClassic" aria-pressed="false">Classic</button>
+      </div>
+      <button class="btn" id="play">▶ Play</button>
+      <div class="scrub"><span>before</span><input id="t" type="range" min="0" max="1000" value="0" aria-label="Timeline from before to after"><span>after</span></div>
+      <label class="chk"><input type="checkbox" id="loop"> Ping-pong</label>
+    </div>
+    <div class="stagebox" id="morphView"><div class="stage" id="stage"></div></div>
+    <pre class="classic" id="classicView" hidden></pre>
+    <p class="note" id="sample">Sample changeset: a one-pole filter refactor in C++.</p>
+  </section>
+
+<style>
+aside h2{font-size:24px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:18px}
+.stat{background:var(--panel);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font-size:28px;font-weight:300;line-height:1.1}
+.stat small{color:var(--dim);font-size:13px}
+.ops{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ops li{background:var(--panel);border-radius:10px;padding:10px 12px;border-left:3px solid var(--sky);font-size:14px}
+.ops li.r{border-color:var(--vio)}.ops li.d{border-color:var(--pink)}.ops li.i{border-color:var(--mint)}
+.ops code{font:13px var(--mono);overflow-wrap:anywhere}
+.ops small{display:block;color:var(--dim);font-size:13px}
+.cmp{margin-top:18px;font-size:14px;color:var(--dim)}
+.cmp b{color:var(--ink);font-weight:600}
+</style>
+  <aside aria-label="Detected operations">
+    <h2>What changed</h2>
+    <div class="stats" id="stats"></div>
+    <ul class="ops" id="ops"></ul>
+    <p class="cmp" id="cmp"></p>
+  </aside>
+</main>
+
+<style>
+.try{margin-top:28px}
+.try summary{cursor:pointer;font-size:20px;font-weight:300;min-height:44px;display:flex;align-items:center}
+.eds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:10px}
+@media(max-width:700px){.eds{grid-template-columns:minmax(0,1fr)}}
+.eds label{font-size:14px;color:var(--dim)}
+textarea{width:100%;height:280px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;font:14px/1.5 var(--mono);resize:vertical;tab-size:4}
+.row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer}
+</style>
+<section class="wrap try">
+  <details>
+    <summary>Try your own before / after</summary>
+    <div class="eds">
+      <label>Before<textarea id="inA" spellcheck="false"></textarea></label>
+      <label>After<textarea id="inB" spellcheck="false"></textarea></label>
+    </div>
+    <div class="row"><button class="btn" id="apply">Animate</button><button class="ghost" id="reset">Restore sample</button></div>
+  </details>
+</section>
+
+<style>
+.how{padding:36px 0 56px}
+.how h2{font-size:clamp(26px,3.5vw,36px);margin-bottom:16px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;counter-reset:s}
+.steps div{background:var(--panel);border-radius:12px;padding:14px 16px;font-size:15px}
+.steps b{display:block;font-weight:600;margin-bottom:4px;color:var(--sky)}
+.steps p{margin:0;color:var(--dim)}
+</style>
+<section class="wrap how">
+  <h2>How the motion is computed</h2>
+  <div class="steps">
+    <div><b>Anchor lines</b><p>Run an LCS over the meaningful lines (ignoring blank lines and lone braces) to find what stayed in order.</p></div>
+    <div><b>Pair the rest</b><p>Match leftover lines across the whole file by token similarity, so edits and moves pair up even when they're out of order. Braces then follow their block.</p></div>
+    <div><b>Find the moves</b><p>A weighted longest increasing subsequence over the pairs is the spine that stayed put. Everything off that spine is a move and travels on an arc.</p></div>
+    <div><b>Tokens</b><p>Inside each paired line, a token LCS decides which tokens slide. A single identifier swapped for another is a swap. When the same swap repeats, it's labelled a rename.</p></div>
+  </div>
+</section>
+
+<script>
+// ---- morph-diff core: pairs lines/tokens between two texts ----
+const TOK = /\s+|[A-Za-z_]\w*|\d+(?:\.\d*)?f?|::|->|\+\+|--|[<>=!]=|&&|\|\||[^\s]/g;
+const KW = new Set('float double int void struct class for while if else return const auto size_t bool true false std include namespace template typename using static inline'.split(' '));
+
+function tokenize(line) {
+  const out = []; let m; TOK.lastIndex = 0;
+  while ((m = TOK.exec(line))) if (!/^\s/.test(m[0])) out.push({ t: m[0], col: m.index });
+  return out;
+}
+
+// classic LCS over arrays with an equality fn; returns [[i,j],...]
+function lcs(a, b, eq) {
+  const n = a.length, m = b.length, dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i][j] = eq(a[i], b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const r = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (eq(a[i], b[j])) { r.push([i, j]); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++;
+  }
+  return r;
+}
+
+const trivial = s => s.trim().length < 3;   // blank lines, lone braces
+function sim(a, b) {                          // Dice coefficient on token bags
+  const ta = tokenize(a).map(x => x.t), tb = tokenize(b).map(x => x.t);
+  if (!ta.length || !tb.length) return 0;
+  const bag = new Map(); ta.forEach(t => bag.set(t, (bag.get(t) || 0) + 1));
+  let c = 0; tb.forEach(t => { const k = bag.get(t); if (k) { c++; bag.set(t, k - 1); } });
+  return 2 * c / (ta.length + tb.length);
+}
+
+function pairLines(A, B) {
+  const map = new Array(A.length).fill(-1), used = new Array(B.length).fill(false);
+  const ia = A.map((_, i) => i).filter(i => !trivial(A[i])), ib = B.map((_, i) => i).filter(i => !trivial(B[i]));
+  // 1. in-order exact anchors on meaningful lines
+  for (const [x, y] of lcs(ia, ib, (i, j) => A[i].trim() === B[j].trim())) { map[ia[x]] = ib[y]; used[ib[y]] = true; }
+  // 2. out-of-order exact or similar lines (moves, edits), greedy by score
+  const cand = [];
+  for (const i of ia) if (map[i] < 0) for (const j of ib) if (!used[j]) {
+    const s = A[i].trim() === B[j].trim() ? 1.01 : sim(A[i], B[j]);
+    if (s >= 0.5) cand.push([s - Math.abs(i / A.length - j / B.length) * 0.05, i, j]);
+  }
+  cand.sort((p, q) => q[0] - p[0]);
+  for (const [, i, j] of cand) if (map[i] < 0 && !used[j]) { map[i] = j; used[j] = true; }
+  // 3. trivial lines follow their neighbouring block
+  for (let i = 0; i < A.length; i++) if (trivial(A[i]) && map[i] < 0) {
+    for (const dir of [-1, 1]) {
+      let p = i + dir; while (p >= 0 && p < A.length && (trivial(A[p]) || map[p] < 0)) p += dir;
+      if (p < 0 || p >= A.length) continue;
+      const j = map[p] + (i - p);
+      if (j >= 0 && j < B.length && !used[j] && trivial(B[j]) && B[j].trim() === A[i].trim()) { map[i] = j; used[j] = true; break; }
+    }
+  }
+  // 4. leftover trivial lines in order
+  const ra = A.map((_, i) => i).filter(i => trivial(A[i]) && map[i] < 0), rb = B.map((_, j) => j).filter(j => trivial(B[j]) && !used[j]);
+  for (const [x, y] of lcs(ra, rb, (i, j) => A[i].trim() === B[j].trim())) { map[ra[x]] = rb[y]; used[rb[y]] = true; }
+  return map;
+}
+
+// longest increasing subsequence of mapped targets -> lines not in it are "moved"
+// weighted: identical non-trivial lines count double, so they are preferred as the "stayed put" spine
+function movedSet(map, w) {
+  const idx = map.map((j, i) => [i, j]).filter(p => p[1] >= 0);
+  const n = idx.length, len = idx.map(p => w(p[0])), prev = new Array(n).fill(-1);
+  for (let k = 0; k < n; k++) for (let q = 0; q < k; q++)
+    if (idx[q][1] < idx[k][1] && len[q] + w(idx[k][0]) > len[k]) { len[k] = len[q] + w(idx[k][0]); prev[k] = q; }
+  let best = -1; for (let k = 0; k < n; k++) if (best < 0 || len[k] > len[best]) best = k;
+  const keep = new Set(); for (let k = best; k >= 0; k = prev[k]) keep.add(idx[k][0]);
+  return new Set(idx.filter(p => !keep.has(p[0])).map(p => p[0]));
+}
+
+// Build the full animation model
+function buildModel(beforeText, afterText) {
+  const A = beforeText.replace(/\t/g, '    ').split('\n'), B = afterText.replace(/\t/g, '    ').split('\n');
+  const map = pairLines(A, B);
+  const moved = movedSet(map, i => trivial(A[i]) ? 0.5 : A[i].trim() === B[map[i]].trim() ? 2 : 1);
+  const toks = [], lines = [], subs = new Map();
+  const inv = new Array(B.length).fill(-1); map.forEach((j, i) => { if (j >= 0) inv[j] = i; });
+  const stats = { same: 0, edited: 0, moved: 0, del: 0, ins: 0 };
+
+  A.forEach((line, i) => {
+    const j = map[i], ta = tokenize(line);
+    if (j < 0) { // deleted line
+      if (line.trim()) stats.del++;
+      lines.push({ kind: 'del', y0: i, y1: null });
+      ta.forEach(t => toks.push({ t: t.t, kind: 'del', x0: t.col, y0: i }));
+      return;
+    }
+    const tb = tokenize(B[j]), mv = moved.has(i), same = line.trim() === B[j].trim();
+    if (line.trim()) stats[mv ? 'moved' : same ? 'same' : 'edited']++;
+    lines.push({ kind: mv ? 'move' : same ? 'same' : 'edit', y0: i, y1: j });
+    const pairs = lcs(ta, tb, (p, q) => p.t === q.t), ma = new Set(), mb = new Set();
+    pairs.forEach(([x, y]) => { ma.add(x); mb.add(y);
+      toks.push({ t: ta[x].t, kind: mv ? 'move' : 'keep', x0: ta[x].col, y0: i, x1: tb[y].col, y1: j }); });
+    // single-identifier substitutions => rename candidates, drawn as a crossfade "swap"
+    const swapA = new Set(), swapB = new Set();
+    for (let k = 0; k <= pairs.length; k++) {
+      const [pa, pb] = k ? pairs[k - 1] : [-1, -1], [na, nb] = k < pairs.length ? pairs[k] : [ta.length, tb.length];
+      if (na - pa === 2 && nb - pb === 2 && /^[A-Za-z_]\w*$/.test(ta[pa + 1].t) && /^[A-Za-z_]\w*$/.test(tb[pb + 1].t)) {
+        swapA.add(pa + 1); swapB.add(pb + 1);
+        const key = ta[pa + 1].t + '→' + tb[pb + 1].t; subs.set(key, (subs.get(key) || 0) + 1);
+      }
+    }
+    ta.forEach((t, x) => { if (!ma.has(x)) toks.push({ t: t.t, kind: swapA.has(x) ? 'swapOut' : 'del', x0: t.col, y0: i, x1: tb.find((_, y) => swapB.has(y)) ? t.col : t.col, y1: j, mv }); });
+    tb.forEach((t, y) => { if (!mb.has(y)) toks.push({ t: t.t, kind: swapB.has(y) ? 'swapIn' : 'ins', x1: t.col, y1: j, y0: i, mv }); });
+  });
+  B.forEach((line, j) => {
+    if (inv[j] >= 0) return;
+    if (line.trim()) stats.ins++;
+    lines.push({ kind: 'ins', y0: null, y1: j });
+    tokenize(line).forEach(t => toks.push({ t: t.t, kind: 'ins', x1: t.col, y1: j }));
+  });
+
+  // moved blocks for the summary (contiguous runs in "before")
+  const blocks = []; let cur = null;
+  for (let i = 0; i < A.length; i++) {
+    if (moved.has(i) && !trivial(A[i])) {
+      if (cur && i - cur.a1 <= 2 && map[i] - cur.b1 <= 2 && map[i] > cur.b1) { cur.a1 = i; cur.b1 = map[i]; }
+      else { cur = { a0: i, a1: i, b0: map[i], b1: map[i], head: A[i].trim() }; blocks.push(cur); }
+    } else if (!trivial(A[i])) cur = null;
+  }
+  // a rename counts when the same identifier swap appears 2+ times
+  const renames = [...subs].filter(([, c]) => c >= 2).map(([k, c]) => ({ k, c }));
+  const renamed = new Set(renames.map(r => r.k.split('→')[1])), renamedOld = new Set(renames.map(r => r.k.split('→')[0]));
+  toks.forEach(t => { if ((t.kind === 'swapIn' && renamed.has(t.t)) || (t.kind === 'swapOut' && renamedOld.has(t.t))) t.rename = true; });
+  return { A, B, toks, lines, stats, blocks, renames };
+}
+
+// Classic line diff (LCS on exact lines) for comparison
+function classic(A, B) {
+  const p = lcs(A, B, (a, b) => a === b), out = []; let i = 0, j = 0;
+  for (const [x, y] of [...p, [A.length, B.length]]) {
+    while (i < x) out.push(['-', A[i++]]);
+    while (j < y) out.push(['+', B[j++]]);
+    if (x < A.length) { out.push([' ', A[x]]); i = x + 1; j = y + 1; }
+  }
+  return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { buildModel, classic, tokenize, KW };
+
+{
+const $ = id => document.getElementById(id);
+const SAMPLE_A = `#include <vector>
+#include <cmath>
+
+struct OnePole {
+    float a = 0.0f;
+    float z = 0.0f;
+
+    float process(float x) {
+        z = x * (1.0f - a) + z * a;
+        return z;
+    }
+
+    void setCutoff(float hz, float sr) {
+        a = std::exp(-2.0f * M_PI * hz / sr);
+    }
+};
+
+void render(std::vector<float>& buf, OnePole& f) {
+    for (size_t i = 0; i < buf.size(); ++i) {
+        buf[i] = f.process(buf[i]);
+    }
+}`;
+const SAMPLE_B = `#include <cmath>
+#include <span>
+
+struct OnePole {
+    float coeff = 0.0f;
+    float z = 0.0f;
+
+    void setCutoff(float hz, float sampleRate) {
+        coeff = std::exp(-2.0f * M_PI * hz / sampleRate);
+    }
+
+    void reset() { z = 0.0f; }
+
+    float process(float x) {
+        z = x * (1.0f - coeff) + z * coeff;
+        return z;
+    }
+};
+
+void render(std::span<float> buf, OnePole& f) {
+    for (float& s : buf) {
+        s = f.process(s);
+    }
+}`;
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LH = 22;
+let model, els = [], lbs = [], cw = 8.4, t = 0, playing = false, dir = 1, last = 0;
+const stage = $('stage'), slider = $('t');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease = x => x * x * (3 - 2 * x);
+const seg = (x, a, b) => ease(clamp((x - a) / (b - a)));
+
+function cls(tok) {
+  if (tok.rename) return 'rn';
+  if (tok.kind === 'del') return 'del';
+  if (tok.kind === 'ins') return 'ins';
+  if (KW.has(tok.t)) return 'k';
+  if (/^\d/.test(tok.t)) return 'n';
+  if (/^[^\w]/.test(tok.t)) return 'p';
+  return '';
+}
+
+function measure() {
+  const s = document.createElement('span');
+  s.textContent = 'x'.repeat(100); s.style.position = 'absolute'; s.style.visibility = 'hidden';
+  stage.appendChild(s); cw = s.getBoundingClientRect().width / 100; s.remove();
+}
+
+function build(a, b) {
+  model = buildModel(a, b);
+  const maxCols = Math.max(...model.A.map(l => l.length), ...model.B.map(l => l.length));
+  stage.style.width = (maxCols * cw + 40) + 'px';
+  lbs = model.lines.filter(l => l.kind !== 'same').map(l => ({ l }));
+  stage.innerHTML = lbs.map(() => '<div class="lb"></div>').join('') +
+    model.toks.map(tok => `<span class="${cls(tok)}">${esc(tok.t)}</span>`).join('');
+  const kids = stage.children;
+  lbs.forEach((o, i) => o.el = kids[i]);
+  els = model.toks.map((tok, i) => kids[lbs.length + i]);
+  summary(); renderClassic(); draw();
+}
+
+// motion windows: deletions 0–.3, travel .2–.8, insertions .7–1
+function draw() {
+  const u = seg(t, 0.2, 0.8), arcU = Math.sin(Math.PI * clamp((t - 0.2) / 0.6));
+  stage.style.height = ((model.A.length + (model.B.length - model.A.length) * u) * LH) + 'px';
+  model.toks.forEach((k, i) => {
+    let x, y, o = 1;
+    const y0 = k.y0 ?? k.y1, y1 = k.y1 ?? k.y0, x0 = k.x0 ?? k.x1, x1 = k.x1 ?? k.x0;
+    x = x0 + (x1 - x0) * u; y = y0 + (y1 - y0) * u;
+    const moving = k.kind === 'move' || k.mv;
+    if (moving) x += arcU * 6;                              // moved lines swing out to the right
+    if (k.kind === 'del') { o = 1 - seg(t, 0, 0.3); if (k.y1 == null) y = y0; }
+    if (k.kind === 'ins') { o = seg(t, 0.7, 1); if (k.y0 == null) y = y1; }
+    if (k.kind === 'swapOut') o = 1 - seg(t, 0.3, 0.6);
+    if (k.kind === 'swapIn') o = seg(t, 0.4, 0.7);
+    const e = els[i];
+    e.style.transform = `translate(${(x * cw).toFixed(1)}px,${(y * LH).toFixed(1)}px)`;
+    e.style.opacity = o.toFixed(3);
+  });
+  lbs.forEach(({ l, el }) => {
+    let y, bg = 'transparent', bc = 'transparent', a = 0;
+    if (l.kind === 'del') { y = l.y0; a = 1 - seg(t, 0, 0.3); bg = `rgba(255,92,138,${.16 * a})`; bc = `rgba(255,92,138,${a})`; }
+    else if (l.kind === 'ins') { y = l.y1; a = seg(t, 0.7, 1); bg = `rgba(94,230,168,${.13 * a})`; bc = `rgba(94,230,168,${a})`; }
+    else {
+      y = l.y0 + (l.y1 - l.y0) * u;
+      if (l.kind === 'move') { a = .35 + .65 * arcU; bg = `rgba(143,211,255,${.07 + .12 * arcU})`; bc = `rgba(143,211,255,${a})`; }
+      else { bg = 'rgba(195,166,255,.06)'; bc = 'rgba(195,166,255,.5)'; }
+    }
+    el.style.transform = `translate(${moving(l) ? arcU * 6 * cw : 0}px,${y * LH}px)`;
+    el.style.background = bg; el.style.borderLeftColor = bc;
+  });
+  slider.value = Math.round(t * 1000);
+}
+const moving = l => l.kind === 'move';
+
+function summary() {
+  const s = model.stats, total = s.same + s.edited + s.moved + s.del + s.ins;
+  const cards = [[s.moved, 'lines moved'], [s.edited, 'lines edited'], [s.del, 'deleted'], [s.ins, 'inserted']];
+  $('stats').innerHTML = cards.map(([n, l]) => `<div class="stat"><b>${n}</b><small>${l}</small></div>`).join('');
+  const ops = [
+    ...model.blocks.map(b => `<li><code>${esc(b.head)}</code><small>moved · line ${b.a0 + 1} → ${b.b0 + 1}${b.a1 > b.a0 ? `, ${b.a1 - b.a0 + 1} lines` : ''}</small></li>`),
+    ...model.renames.map(r => `<li class="r"><code>${esc(r.k)}</code><small>identifier swap · ${r.c} sites</small></li>`),
+    ...model.lines.filter(l => l.kind === 'del' && model.A[l.y0].trim()).map(l => `<li class="d"><code>${esc(model.A[l.y0].trim())}</code><small>deleted</small></li>`),
+    ...model.lines.filter(l => l.kind === 'ins' && model.B[l.y1].trim()).map(l => `<li class="i"><code>${esc(model.B[l.y1].trim())}</code><small>inserted</small></li>`),
+  ];
+  $('ops').innerHTML = ops.join('') || '<li>No changes</li>';
+  const c = classic(model.A, model.B).filter(r => r[0] !== ' ' && r[1].trim()).length;
+  $('cmp').innerHTML = `A classic line diff shows this as <b>${c}</b> red/green lines. Here, ${s.del + s.ins} lines actually appear or disappear. Everything else is motion.`;
+}
+
+function renderClassic() {
+  $('classicView').innerHTML = classic(model.A, model.B)
+    .map(([op, s]) => `<div class="${op === '-' ? 'm' : op === '+' ? 'a' : ''}">${op === ' ' ? ' ' : op} ${esc(s)}</div>`).join('');
+}
+
+function setPlaying(p) {
+  playing = p; $('play').textContent = p ? '❚❚ Pause' : '▶ Play';
+  if (p) { if (!$('loop').checked) dir = t >= 1 ? -1 : 1; last = performance.now(); requestAnimationFrame(tick); }
+}
+function tick(now) {
+  if (!playing) return;
+  if (reduce) { t = dir > 0 ? 1 : 0; draw(); setPlaying(false); return; }
+  t += dir * (now - last) / 2600; last = now;
+  if (t >= 1 || t <= 0) {
+    t = clamp(t);
+    if ($('loop').checked) { dir = -dir; last = now + 700; draw(); setTimeout(() => playing && requestAnimationFrame(tick), 700); return; }
+    draw(); setPlaying(false); return;
+  }
+  draw(); requestAnimationFrame(tick);
+}
+
+$('play').addEventListener('click', () => setPlaying(!playing));
+slider.addEventListener('input', () => { setPlaying(false); t = slider.value / 1000; draw(); });
+function view(m) {
+  $('tMorph').setAttribute('aria-pressed', m); $('tClassic').setAttribute('aria-pressed', !m);
+  $('morphView').hidden = !m; $('classicView').hidden = m;
+}
+$('tMorph').addEventListener('click', () => view(true));
+$('tClassic').addEventListener('click', () => view(false));
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    if (e.target === slider) return;
+    setPlaying(false); t = clamp(t + (e.key === 'ArrowRight' ? .05 : -.05)); draw();
+  }
+});
+$('inA').value = SAMPLE_A; $('inB').value = SAMPLE_B;
+$('apply').addEventListener('click', () => {
+  setPlaying(false); t = 0; build($('inA').value, $('inB').value);
+  $('sample').hidden = true; view(true); $('stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('reset').addEventListener('click', () => {
+  $('inA').value = SAMPLE_A; $('inB').value = SAMPLE_B; t = 0; build(SAMPLE_A, SAMPLE_B); $('sample').hidden = false;
+});
+
+measure(); build(SAMPLE_A, SAMPLE_B);
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { measure(); build($('inA').value, $('inB').value); });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+{
+  "language": "javascript",
+  "before": {
+    "lines": 17,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "after": {
+    "lines": 17,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "ops": [
+    {
+      "id": "op-1",
+      "kind": "same",
+      "before": {
+        "start": 1,
+        "end": 2
+      },
+      "after": {
+        "start": 1,
+        "end": 2
+      }
+    },
+    {
+      "id": "op-2",
+      "kind": "delete",
+      "before": {
+        "start": 7,
+        "end": 7
+      },
+      "after": null,
+      "trivial": true
+    },
+    {
+      "id": "op-3",
+      "kind": "same",
+      "before": {
+        "start": 8,
+        "end": 17
+      },
+      "after": {
+        "start": 3,
+        "end": 12
+      }
+    },
+    {
+      "id": "op-4",
+      "kind": "insert",
+      "before": null,
+      "after": {
+        "start": 13,
+        "end": 13
+      },
+      "trivial": true
+    },
+    {
+      "id": "op-5",
+      "kind": "move",
+      "before": {
+        "start": 3,
+        "end": 6
+      },
+      "after": {
+        "start": 14,
+        "end": 17
+      },
+      "pure": true,
+      "whitespaceChanged": false,
+      "pairs": [
+        {
+          "before": {
+            "start": 3,
+            "end": 3
+          },
+          "after": {
+            "start": 14,
+            "end": 14
+          }
+        },
+        {
+          "before": {
+            "start": 4,
+            "end": 4
+          },
+          "after": {
+            "start": 15,
+            "end": 15
+          }
+        },
+        {
+          "before": {
+            "start": 5,
+            "end": 5
+          },
+          "after": {
+            "start": 16,
+            "end": 16
+          }
+        },
+        {
+          "before": {
+            "start": 6,
+            "end": 6
+          },
+          "after": {
+            "start": 17,
+            "end": 17
+          }
+        }
+      ],
+      "children": []
+    }
+  ],
+  "summary": {
+    "ops": {
+      "same": 2,
+      "shift": 0,
+      "move": 1,
+      "edit": 0,
+      "rename": 0,
+      "delete": 1,
+      "insert": 1
+    },
+    "changedLines": {
+      "deleted": 0,
+      "inserted": 0
+    },
+    "classic": {
+      "deleted": 5,
+      "added": 5
+    }
+  }
+}

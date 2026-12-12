@@ -1,0 +1,142 @@
+# diffeon
+
+CLI that coding agents launch to show a changeset to a human as an animated morph in the browser
+(before → after: shifted lines glide, moved blocks travel on an arc, renames cross-fade, real
+deletions/insertions fade). Agents can annotate, query detected ops as JSON, and get the human's
+review comments back as JSON.
+
+`docs/poc/index.html` is the reference for v1 engine behaviour. Read it; don't copy it as-is.
+
+## Hard constraints
+
+- **Bun** for everything: runtime, bundler, `bun test`, `bun build --compile` for the release binary.
+- **TypeScript `strict: true`** everywhere. No `any` escape hatches without a comment saying why.
+- **Front end:** vanilla TS, no UI framework, no CSS framework. Canvas 2D for code; plain DOM for
+  panels, notes, comment boxes.
+- **Dependencies:** allowed: `web-tree-sitter` + needed grammars. **Any other runtime dependency
+  needs approval before it is added.** Dev deps for tests/types are fine.
+- **Agent-friendly CLI:** stable JSON on stdout, logs only on stderr, meaningful exit codes, never
+  prompt interactively, `--no-open`, `--port`.
+- Linux + macOS. Don't break Windows on purpose (use `node:path`, no shell-outs that assume sh
+  where avoidable).
+
+## Architecture (strict layering, imports only point downward)
+
+```
+src/
+  engine/    pure: (before, after, language?) -> FileOps. No I/O, no DOM.
+  timeline/  pure: (FileOps, t ∈ [0,1]) -> FrameState (per glyph: x, y, opacity, style).
+  render/    browser only: FrameState -> Canvas 2D.
+  ui/        browser only: panels, navigation, notes, comments.
+  server/    Bun.serve + WebSocket: serves UI, pushes updates, receives comments.
+  git/       reads changesets: file list + full before/after contents.
+  cli/       argument parsing and commands.
+  types/     shared, versioned data formats (Ops, Notes, Comments). Pure types.
+test/
+  fixtures/<case>/{before,after}.<ext> + expected ops snapshot.
+```
+
+- `engine` and `timeline` never import from `render`, `ui`, `server`, `git`, `cli`, and never touch
+  I/O, DOM, `Bun.*` or `process`. They must run under `bun test` with no browser.
+- The browser receives Ops and computes frames with the same `timeline` code the tests use.
+- `timeline` is a pure function of `t`; no hidden animation state. Playback = advancing `t`.
+  `planMorph(before, after, diff)` is computed once, then `frame(plan, t)` is called per frame.
+  x is in visual columns (tabs expanded), y in 0-based lines.
+- Animation timing lives in one config object.
+
+## CLI (v1)
+
+| Command | Behaviour |
+|---|---|
+| `diffeon [<rev-range> \| --staged \| --worktree]` | start server, open browser, print `{url, session}`. Default: worktree vs HEAD. |
+| `diffeon ops [<range>…] --json` | print ops for every changed file. No server. |
+| `diffeon wait [--session <id>] --json` | block until "Send to agent", print comments, exit 0; distinct non-zero if session closes unsent. |
+| `diffeon note --session <id> --file <p> --line <n> --text <t>` | add a note live. |
+| `diffeon focus --session <id> <path>[:<line>]` | jump the UI. |
+| `--watch`, `--notes <file.json>`, `--no-open`, `--port <n>` | flags. |
+
+Exit codes are defined once in `src/cli/exit-codes.ts`; keep them stable.
+
+## Data formats
+
+Types first (in `src/types/`), JSON derived from them. Every top-level document has `"version": 1`.
+Once milestone 1 ships, changes are additive only; breaking changes bump `version`.
+
+- **Ops** (per file): `ops[]` with `kind` ∈ `same | shift | move | edit | rename | delete | insert`,
+  before range, after range, token sub-ops for `edit`; `rename` groups every site of one identifier
+  swap. Plus `summary` (counts per kind) and `classicDiffLines` for comparison.
+- **Notes/tour** (agent → diffeon): `notes[]` anchored to file + line range or op id, with `title`,
+  `body` (markdown), `author`; optional `tour[]` of note/op ids.
+- Ops v1 semantics (defined in `src/types/ops.ts`, keep them stable):
+  - Lines are 1-based, columns are 1-based character offsets, ranges are inclusive.
+  - `same` means identical text that stayed in order (line numbers may differ).
+  - `shift` means stayed in order with the same tokens and only whitespace or line breaks changed.
+    That covers re-indentation and pure reflow splits/merges.
+  - `edit` holds `pairs[]` with token ops. Splits and merges are pairs with `shape`.
+  - Edits, deletes and inserts inside a moved block are child ops (`parent` = move id), and the move
+    then has `pure: false`.
+  - Top-level ops partition both sides. `rename` has no ranges, only `sites`.
+  - The ops JSON carries no file text: the browser gets texts and ops separately.
+- **Comments** (human → agent): `comments[]` with file, line range + side (`before`/`after`),
+  optional op id, `body`; overall `verdict` ∈ `approve | changes_requested | none` and free text.
+
+## Engine
+
+v1 (port + harden the POC):
+1. Anchor unchanged non-trivial lines with a real line diff (Myers/histogram). Trivial = blank or
+   lone brace.
+2. Pair leftover lines by token Dice similarity *inside changed regions*; exact-match moves via hash
+   lookup across the file. Tie-break by position and neighbourhood. Trivial lines follow their block.
+3. Weighted LIS over pairs → stayed-in-place spine; off-spine pairs are moves, grouped into blocks.
+4. Token LCS within paired lines; single identifier→identifier = swap; same swap at ≥ 2 sites = rename.
+Must also: handle line split/merge, pluggable tokenizer with a generic fallback, CRLF, 5,000-line
+file well under 1 s.
+
+Tunables are `PAIRING` (`engine/pair.ts`) and `MOVES` (`engine/assemble.ts`). A lone moved line
+that is short or also edited is reported as delete + insert, not as a move. Tokens are line-based,
+so a rename inside a template string or a multi-line comment is not seen; that is a v2 job.
+
+v2: tree-sitter (`web-tree-sitter`) for tokens and structure.
+
+## UI
+
+Canvas text, HiDPI. Phases: deletions fade out → travel (moves on an arc) → insertions fade in.
+Step one hunk/region at a time (`j`/`k`, Space play, arrows scrub); whole-file morph only for small
+files. Classic split/unified fallback per region when motion stops helping; user toggle anytime.
+Sidebar: files, per-file op summary, agent notes, "Send to agent" + verdict. Honour
+`prefers-reduced-motion`.
+
+## Testing (how you verify your work)
+
+- `bun test` must pass before any step is called done. `bun run typecheck` too.
+- Snapshot tests: each `test/fixtures/<case>/` → expected ops JSON. Required cases: pure move, move +
+  edit inside, rename across many sites, repetitive near-identical lines, line split/merge, full
+  function rewrite, whitespace/indent-only, empty → content, content → empty, CRLF, 5,000-line perf
+  (time budget).
+- Snapshots are `test/fixtures/<case>/expected.json`. After an intended engine change, run
+  `UPDATE_FIXTURES=1 bun test`, then review the JSON diff. Never regenerate them blindly.
+- `test/helpers/invariants.ts` checks the structural guarantees. The fuzz test runs it, plus the
+  timeline round-trip, on random mutations of every fixture. Keep both passing.
+- Timeline tests: for every fixture, FrameState at t=0 reproduces before exactly and at t=1 after
+  exactly (positions + visible glyphs).
+- CLI tests: run commands against a temporary git repo created in the test; assert JSON output.
+
+## Commands
+
+```sh
+bun install
+bun test
+bun run typecheck
+UPDATE_FIXTURES=1 bun test              # regenerate expected.json snapshots
+bun run src/cli/main.ts ops --json      # dev run (inside some git repo)
+bun run build                           # single binary in dist/
+```
+
+## Milestones (in order; each is reviewed before the next starts)
+
+1. Engine + `diffeon ops --json` (types, fixtures, snapshots). No UI.
+2. `diffeon` launches the UI: server, canvas renderer, hunk stepping, classic fallback.
+3. Review loop: comments + `diffeon wait`.
+4. Notes, tour, `note`, `focus`, sidecar loading.
+5. Watch mode, then single-binary release.
+6. v2 engine with tree-sitter.

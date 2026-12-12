@@ -1,0 +1,1141 @@
+{
+  "language": "javascript",
+  "before": {
+    "lines": 23,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "after": {
+    "lines": 23,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "ops": [
+    {
+      "id": "op-1",
+      "kind": "same",
+      "before": {
+        "start": 1,
+        "end": 1
+      },
+      "after": {
+        "start": 1,
+        "end": 1
+      }
+    },
+    {
+      "id": "op-2",
+      "kind": "edit",
+      "before": {
+        "start": 2,
+        "end": 2
+      },
+      "after": {
+        "start": 2,
+        "end": 2
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 2,
+            "end": 2
+          },
+          "after": {
+            "start": 2,
+            "end": 2
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 2,
+                "col": 3,
+                "text": "private"
+              },
+              "after": {
+                "line": 2,
+                "col": 3,
+                "text": "private"
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 2,
+                "col": 11,
+                "text": "count"
+              },
+              "after": {
+                "line": 2,
+                "col": 11,
+                "text": "tally"
+              },
+              "rename": "op-14"
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 2,
+                "col": 17,
+                "text": "="
+              },
+              "after": {
+                "line": 2,
+                "col": 17,
+                "text": "="
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 2,
+                "col": 19,
+                "text": "0"
+              },
+              "after": {
+                "line": 2,
+                "col": 19,
+                "text": "0"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 2,
+                "col": 20,
+                "text": ";"
+              },
+              "after": {
+                "line": 2,
+                "col": 20,
+                "text": ";"
+              }
+            }
+          ]
+        }
+      ],
+      "renameOnly": true
+    },
+    {
+      "id": "op-3",
+      "kind": "same",
+      "before": {
+        "start": 3,
+        "end": 4
+      },
+      "after": {
+        "start": 3,
+        "end": 4
+      }
+    },
+    {
+      "id": "op-4",
+      "kind": "edit",
+      "before": {
+        "start": 5,
+        "end": 5
+      },
+      "after": {
+        "start": 5,
+        "end": 5
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 5,
+            "end": 5
+          },
+          "after": {
+            "start": 5,
+            "end": 5
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 5,
+                "col": 5,
+                "text": "this"
+              },
+              "after": {
+                "line": 5,
+                "col": 5,
+                "text": "this"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 5,
+                "col": 9,
+                "text": "."
+              },
+              "after": {
+                "line": 5,
+                "col": 9,
+                "text": "."
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 5,
+                "col": 10,
+                "text": "count"
+              },
+              "after": {
+                "line": 5,
+                "col": 10,
+                "text": "tally"
+              },
+              "rename": "op-14"
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 5,
+                "col": 16,
+                "text": "+="
+              },
+              "after": {
+                "line": 5,
+                "col": 16,
+                "text": "+="
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 5,
+                "col": 19,
+                "text": "1"
+              },
+              "after": {
+                "line": 5,
+                "col": 19,
+                "text": "1"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 5,
+                "col": 20,
+                "text": ";"
+              },
+              "after": {
+                "line": 5,
+                "col": 20,
+                "text": ";"
+              }
+            }
+          ]
+        }
+      ],
+      "renameOnly": true
+    },
+    {
+      "id": "op-5",
+      "kind": "same",
+      "before": {
+        "start": 6,
+        "end": 8
+      },
+      "after": {
+        "start": 6,
+        "end": 8
+      }
+    },
+    {
+      "id": "op-6",
+      "kind": "edit",
+      "before": {
+        "start": 9,
+        "end": 9
+      },
+      "after": {
+        "start": 9,
+        "end": 9
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 9,
+            "end": 9
+          },
+          "after": {
+            "start": 9,
+            "end": 9
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 9,
+                "col": 5,
+                "text": "this"
+              },
+              "after": {
+                "line": 9,
+                "col": 5,
+                "text": "this"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 9,
+                "col": 9,
+                "text": "."
+              },
+              "after": {
+                "line": 9,
+                "col": 9,
+                "text": "."
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 9,
+                "col": 10,
+                "text": "count"
+              },
+              "after": {
+                "line": 9,
+                "col": 10,
+                "text": "tally"
+              },
+              "rename": "op-14"
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 9,
+                "col": 16,
+                "text": "="
+              },
+              "after": {
+                "line": 9,
+                "col": 16,
+                "text": "="
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 9,
+                "col": 18,
+                "text": "0"
+              },
+              "after": {
+                "line": 9,
+                "col": 18,
+                "text": "0"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 9,
+                "col": 19,
+                "text": ";"
+              },
+              "after": {
+                "line": 9,
+                "col": 19,
+                "text": ";"
+              }
+            }
+          ]
+        }
+      ],
+      "renameOnly": true
+    },
+    {
+      "id": "op-7",
+      "kind": "same",
+      "before": {
+        "start": 10,
+        "end": 12
+      },
+      "after": {
+        "start": 10,
+        "end": 12
+      }
+    },
+    {
+      "id": "op-8",
+      "kind": "edit",
+      "before": {
+        "start": 13,
+        "end": 13
+      },
+      "after": {
+        "start": 13,
+        "end": 13
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 13,
+            "end": 13
+          },
+          "after": {
+            "start": 13,
+            "end": 13
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 13,
+                "col": 5,
+                "text": "return"
+              },
+              "after": {
+                "line": 13,
+                "col": 5,
+                "text": "return"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 13,
+                "col": 12,
+                "text": "this"
+              },
+              "after": {
+                "line": 13,
+                "col": 12,
+                "text": "this"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 13,
+                "col": 16,
+                "text": "."
+              },
+              "after": {
+                "line": 13,
+                "col": 16,
+                "text": "."
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 13,
+                "col": 17,
+                "text": "count"
+              },
+              "after": {
+                "line": 13,
+                "col": 17,
+                "text": "tally"
+              },
+              "rename": "op-14"
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 13,
+                "col": 22,
+                "text": ";"
+              },
+              "after": {
+                "line": 13,
+                "col": 22,
+                "text": ";"
+              }
+            }
+          ]
+        }
+      ],
+      "renameOnly": true
+    },
+    {
+      "id": "op-9",
+      "kind": "same",
+      "before": {
+        "start": 14,
+        "end": 16
+      },
+      "after": {
+        "start": 14,
+        "end": 16
+      }
+    },
+    {
+      "id": "op-10",
+      "kind": "edit",
+      "before": {
+        "start": 17,
+        "end": 17
+      },
+      "after": {
+        "start": 17,
+        "end": 17
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 17,
+            "end": 17
+          },
+          "after": {
+            "start": 17,
+            "end": 17
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 5,
+                "text": "return"
+              },
+              "after": {
+                "line": 17,
+                "col": 5,
+                "text": "return"
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 17,
+                "col": 12,
+                "text": "`Counter(${this.count})`"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 17,
+                "col": 12,
+                "text": "`Counter(${this.tally})`"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 36,
+                "text": ";"
+              },
+              "after": {
+                "line": 17,
+                "col": 36,
+                "text": ";"
+              }
+            }
+          ]
+        }
+      ],
+      "renameOnly": false
+    },
+    {
+      "id": "op-11",
+      "kind": "same",
+      "before": {
+        "start": 18,
+        "end": 20
+      },
+      "after": {
+        "start": 18,
+        "end": 20
+      }
+    },
+    {
+      "id": "op-12",
+      "kind": "edit",
+      "before": {
+        "start": 21,
+        "end": 22
+      },
+      "after": {
+        "start": 21,
+        "end": 22
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 21,
+            "end": 21
+          },
+          "after": {
+            "start": 21,
+            "end": 21
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 1,
+                "text": "export"
+              },
+              "after": {
+                "line": 21,
+                "col": 1,
+                "text": "export"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 8,
+                "text": "function"
+              },
+              "after": {
+                "line": 21,
+                "col": 8,
+                "text": "function"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 17,
+                "text": "total"
+              },
+              "after": {
+                "line": 21,
+                "col": 17,
+                "text": "total"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 22,
+                "text": "("
+              },
+              "after": {
+                "line": 21,
+                "col": 22,
+                "text": "("
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 21,
+                "col": 23,
+                "text": "counters"
+              },
+              "after": {
+                "line": 21,
+                "col": 23,
+                "text": "tallyers"
+              },
+              "rename": "op-15"
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 31,
+                "text": ":"
+              },
+              "after": {
+                "line": 21,
+                "col": 31,
+                "text": ":"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 33,
+                "text": "Counter"
+              },
+              "after": {
+                "line": 21,
+                "col": 33,
+                "text": "Counter"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 40,
+                "text": "["
+              },
+              "after": {
+                "line": 21,
+                "col": 40,
+                "text": "["
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 41,
+                "text": "]"
+              },
+              "after": {
+                "line": 21,
+                "col": 41,
+                "text": "]"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 42,
+                "text": ")"
+              },
+              "after": {
+                "line": 21,
+                "col": 42,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 43,
+                "text": ":"
+              },
+              "after": {
+                "line": 21,
+                "col": 43,
+                "text": ":"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 45,
+                "text": "number"
+              },
+              "after": {
+                "line": 21,
+                "col": 45,
+                "text": "number"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 21,
+                "col": 52,
+                "text": "{"
+              },
+              "after": {
+                "line": 21,
+                "col": 52,
+                "text": "{"
+              }
+            }
+          ]
+        },
+        {
+          "before": {
+            "start": 22,
+            "end": 22
+          },
+          "after": {
+            "start": 22,
+            "end": 22
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 3,
+                "text": "return"
+              },
+              "after": {
+                "line": 22,
+                "col": 3,
+                "text": "return"
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 22,
+                "col": 10,
+                "text": "counters"
+              },
+              "after": {
+                "line": 22,
+                "col": 10,
+                "text": "tallyers"
+              },
+              "rename": "op-15"
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 18,
+                "text": "."
+              },
+              "after": {
+                "line": 22,
+                "col": 18,
+                "text": "."
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 19,
+                "text": "reduce"
+              },
+              "after": {
+                "line": 22,
+                "col": 19,
+                "text": "reduce"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 25,
+                "text": "("
+              },
+              "after": {
+                "line": 22,
+                "col": 25,
+                "text": "("
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 26,
+                "text": "("
+              },
+              "after": {
+                "line": 22,
+                "col": 26,
+                "text": "("
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 27,
+                "text": "sum"
+              },
+              "after": {
+                "line": 22,
+                "col": 27,
+                "text": "sum"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 30,
+                "text": ","
+              },
+              "after": {
+                "line": 22,
+                "col": 30,
+                "text": ","
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 32,
+                "text": "c"
+              },
+              "after": {
+                "line": 22,
+                "col": 32,
+                "text": "c"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 33,
+                "text": ")"
+              },
+              "after": {
+                "line": 22,
+                "col": 33,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 35,
+                "text": "=>"
+              },
+              "after": {
+                "line": 22,
+                "col": 35,
+                "text": "=>"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 38,
+                "text": "sum"
+              },
+              "after": {
+                "line": 22,
+                "col": 38,
+                "text": "sum"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 42,
+                "text": "+"
+              },
+              "after": {
+                "line": 22,
+                "col": 42,
+                "text": "+"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 44,
+                "text": "c"
+              },
+              "after": {
+                "line": 22,
+                "col": 44,
+                "text": "c"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 45,
+                "text": "."
+              },
+              "after": {
+                "line": 22,
+                "col": 45,
+                "text": "."
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 46,
+                "text": "value"
+              },
+              "after": {
+                "line": 22,
+                "col": 46,
+                "text": "value"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 51,
+                "text": ","
+              },
+              "after": {
+                "line": 22,
+                "col": 51,
+                "text": ","
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 53,
+                "text": "0"
+              },
+              "after": {
+                "line": 22,
+                "col": 53,
+                "text": "0"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 54,
+                "text": ")"
+              },
+              "after": {
+                "line": 22,
+                "col": 54,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 22,
+                "col": 55,
+                "text": ";"
+              },
+              "after": {
+                "line": 22,
+                "col": 55,
+                "text": ";"
+              }
+            }
+          ]
+        }
+      ],
+      "renameOnly": true
+    },
+    {
+      "id": "op-13",
+      "kind": "same",
+      "before": {
+        "start": 23,
+        "end": 23
+      },
+      "after": {
+        "start": 23,
+        "end": 23
+      }
+    },
+    {
+      "id": "op-14",
+      "kind": "rename",
+      "before": null,
+      "after": null,
+      "from": "count",
+      "to": "tally",
+      "sites": [
+        {
+          "before": {
+            "line": 2,
+            "col": 11
+          },
+          "after": {
+            "line": 2,
+            "col": 11
+          },
+          "op": "op-2"
+        },
+        {
+          "before": {
+            "line": 5,
+            "col": 10
+          },
+          "after": {
+            "line": 5,
+            "col": 10
+          },
+          "op": "op-4"
+        },
+        {
+          "before": {
+            "line": 9,
+            "col": 10
+          },
+          "after": {
+            "line": 9,
+            "col": 10
+          },
+          "op": "op-6"
+        },
+        {
+          "before": {
+            "line": 13,
+            "col": 17
+          },
+          "after": {
+            "line": 13,
+            "col": 17
+          },
+          "op": "op-8"
+        }
+      ]
+    },
+    {
+      "id": "op-15",
+      "kind": "rename",
+      "before": null,
+      "after": null,
+      "from": "counters",
+      "to": "tallyers",
+      "sites": [
+        {
+          "before": {
+            "line": 21,
+            "col": 23
+          },
+          "after": {
+            "line": 21,
+            "col": 23
+          },
+          "op": "op-12"
+        },
+        {
+          "before": {
+            "line": 22,
+            "col": 10
+          },
+          "after": {
+            "line": 22,
+            "col": 10
+          },
+          "op": "op-12"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "ops": {
+      "same": 7,
+      "shift": 0,
+      "move": 0,
+      "edit": 6,
+      "rename": 2,
+      "delete": 0,
+      "insert": 0
+    },
+    "changedLines": {
+      "deleted": 0,
+      "inserted": 0
+    },
+    "classic": {
+      "deleted": 7,
+      "added": 7
+    }
+  }
+}
