@@ -99,7 +99,9 @@ describe("review loop on the server", () => {
 
   test("a review sent before anyone waits is kept for the next wait, once", async () => {
     const session = newSessionId();
-    const server = startServer({ session, message: message(session), port: 0 });
+    const persisted: (string | null)[] = [];
+    const onPending = (r: ReviewDocument | null) => persisted.push(r ? r.summary : null);
+    const server = startServer({ session, message: message(session), port: 0, onPending });
     try {
       const b = await browser(server.port, session);
       b.send({ verdict: "approve", summary: "first", comments: [] });
@@ -108,6 +110,8 @@ describe("review loop on the server", () => {
       await b.next("sent");
       const res = await fetch(waitUrl(server.port, session), { method: "POST" });
       expect(((await res.json()) as ReviewDocument).summary).toBe("second");
+      // Each undelivered review is handed over for persisting, and dropped once taken.
+      expect(persisted).toEqual(["first", "second", null]);
       // Consumed: the next wait blocks until the session ends.
       const again = fetch(waitUrl(server.port, session), { method: "POST" });
       await b.next("waiting");

@@ -54,6 +54,13 @@ Paths are repository-relative, as in the ops JSON (`./` and `../` paths are reso
 current directory). Exit codes: 0 ok, 2 bad arguments or an anchor outside the changeset, 4 the
 session closed before a review was sent (`wait`), 5 no such session.
 
+A review sent while no `wait` is blocked is kept for the next `wait`, also after the session has
+closed: it is saved (owner-only) as `sessions/<id>.review.json` in diffeon's state directory, and
+`wait --session <id>` delivers it with exit 0 before reporting the session closed or unknown.
+Without `--session`, `wait` delivers the newest such review of the current repository when no
+session of it is running. A review is delivered once, then deleted; undelivered ones are deleted
+after 7 days.
+
 Use `ops` to check your own claims, e.g. "this is a pure move": a `move` op with an `edit` inside
 it means it isn't.
 

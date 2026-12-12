@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { repoRoot } from "../git/changeset.ts";
-import { isAlive, listSessions, removeSession } from "../server/sessions.ts";
+import { claimPendingReview, isAlive, listPendingReviews, listSessions, removeSession, type StoredReview } from "../server/sessions.ts";
 import type { SessionRecord } from "../types/session.ts";
 
 const real = (p: string) => {
@@ -21,6 +21,20 @@ export function newestSession(cwd: string): SessionRecord | null {
       continue;
     }
     if (root === null || real(r.root) === real(root)) return r;
+  }
+  return null;
+}
+
+/**
+ * Claims the newest pending review left by a session of the repository at `cwd` (of any session,
+ * outside one). Only called when no session of that repository is running.
+ */
+export function claimNewestReview(cwd: string): StoredReview | null {
+  const root = repoRoot(cwd);
+  for (const p of listPendingReviews()) {
+    if (root !== null && real(p.root) !== real(root)) continue;
+    const r = claimPendingReview(p.session);
+    if (r) return r;
   }
   return null;
 }

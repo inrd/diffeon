@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "../../src/cli/exit-codes.ts";
@@ -87,6 +87,27 @@ function sendReview(launchUrl: string, review: ReviewDraft): Promise<void> {
     ws.onerror = () => reject(new Error("socket refused"));
   });
 }
+
+/** Acts as the browser: sends a review right away, with no agent waiting. */
+function sendUnwaited(launchUrl: string, review: ReviewDraft): Promise<void> {
+  const url = new URL(launchUrl);
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://${url.host}/ws${url.search}`);
+    ws.onmessage = (e) => {
+      const m = JSON.parse(String(e.data)) as ServerMessage;
+      if (m.type === "waiting") ws.send(JSON.stringify({ version: 1, type: "review", review }));
+      if (m.type === "sent") {
+        ws.close();
+        if (m.delivered) reject(new Error("expected no agent to be waiting"));
+        else resolve();
+      }
+      if (m.type === "rejected") reject(new Error(m.reason));
+    };
+    ws.onerror = () => reject(new Error("socket refused"));
+  });
+}
+
+const reviewFile = (session: string) => join(state, "sessions", `${session}.review.json`);
 
 const review: ReviewDraft = {
   verdict: "changes_requested",
@@ -186,5 +207,63 @@ describe("diffeon wait", () => {
     expect((await wait(repo, "--session", "nope").done).code).toBe(ExitCode.Usage);
     expect((await wait(repo, "extra").done).code).toBe(ExitCode.Usage);
     expect((await wait(repo, "--bogus").done).code).toBe(ExitCode.Usage);
+  });
+
+  describe("a review sent while no agent waits (SOL-202)", () => {
+    test("survives the session closing: wait --session delivers it once, exit 0", async () => {
+      const ui = await launch(repo);
+      await sendUnwaited(ui.out.url, review);
+      const file = reviewFile(ui.out.session);
+      expect(existsSync(file)).toBe(true);
+      if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+      ui.p.kill("SIGINT");
+      await ui.p.exited;
+      const first = await wait(repo, "--session", ui.out.session).done;
+      expect(first.code).toBe(ExitCode.Ok);
+      expect(first.lines).toBe(1);
+      expect(first.json).toMatchObject({ version: 1, session: ui.out.session, ...review });
+      expect(existsSync(file)).toBe(false);
+      const second = await wait(repo, "--session", ui.out.session).done;
+      expect(second.code).toBe(ExitCode.SessionNotFound);
+    });
+
+    test("survives the process being killed: the stale record still yields the review", async () => {
+      const ui = await launch(repo);
+      await sendUnwaited(ui.out.url, review);
+      ui.p.kill("SIGKILL");
+      await ui.p.exited;
+      const first = await wait(repo, "--session", ui.out.session).done;
+      expect(first.code).toBe(ExitCode.Ok);
+      expect(first.json).toMatchObject({ session: ui.out.session, verdict: review.verdict });
+      expect((await wait(repo, "--session", ui.out.session).done).code).toBe(ExitCode.SessionNotFound);
+    });
+
+    test("a live session hands it out once; the file goes with it", async () => {
+      const ui = await launch(repo);
+      try {
+        await sendUnwaited(ui.out.url, review);
+        const first = await wait(repo, "--session", ui.out.session).done;
+        expect(first.code).toBe(ExitCode.Ok);
+        expect(existsSync(reviewFile(ui.out.session))).toBe(false);
+      } finally {
+        ui.p.kill("SIGINT");
+        await ui.p.exited;
+      }
+      // Closed now: nothing is delivered again.
+      expect((await wait(repo, "--session", ui.out.session).done).code).toBe(ExitCode.SessionNotFound);
+    });
+
+    test("without --session, the newest undelivered review of this repository is delivered", async () => {
+      const ui = await launch(repo);
+      await sendUnwaited(ui.out.url, { verdict: "approve", summary: "kept", comments: [] });
+      ui.p.kill("SIGINT");
+      await ui.p.exited;
+      // Another repository's wait does not take it.
+      expect((await wait(other).done).code).toBe(ExitCode.SessionNotFound);
+      const mine = await wait(repo).done;
+      expect(mine.code).toBe(ExitCode.Ok);
+      expect(mine.json).toMatchObject({ session: ui.out.session, summary: "kept" });
+      expect((await wait(repo).done).code).toBe(ExitCode.SessionNotFound);
+    });
   });
 });

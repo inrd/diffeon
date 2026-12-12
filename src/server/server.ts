@@ -15,6 +15,11 @@ export interface ServerOptions {
   hostname?: string;
   /** Notes and tour from the `--notes` sidecar, already checked with parseNotesDocument. */
   notes?: NotesState;
+  /**
+   * Told whenever the review waiting for the next `wait` changes: the new review, or null once a
+   * `wait` has taken it. `diffeon` persists it here so it outlives the process (SOL-202).
+   */
+  onPending?: (review: ReviewDocument | null) => void;
 }
 
 export interface ReviewServer {
@@ -142,6 +147,7 @@ export function startServer(opts: ServerOptions): ReviewServer {
       announceWaiting();
     } else {
       pending = doc;
+      opts.onPending?.(doc);
     }
     send(ws, { version: FORMAT_VERSION, type: "sent", sentAt: doc.sentAt, delivered });
   }
@@ -152,6 +158,7 @@ export function startServer(opts: ServerOptions): ReviewServer {
     if (pending) {
       const doc = pending;
       pending = null;
+      opts.onPending?.(null);
       return Response.json(doc);
     }
     if (stopping) return closed();

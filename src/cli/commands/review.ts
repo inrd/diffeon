@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { GitError, readChangeset } from "../../git/changeset.ts";
 import { parseNotesDocument, type NotesState } from "../../server/notes.ts";
 import { startServer, type ReviewServer } from "../../server/server.ts";
-import { newSessionId, removeSession, writeSession } from "../../server/sessions.ts";
+import { clearPendingReview, newSessionId, pruneStaleReviews, removeSession, savePendingReview, writeSession } from "../../server/sessions.ts";
+import type { ReviewDocument } from "../../types/comments.ts";
 import type { ChangesetMessage, LaunchResult } from "../../types/session.ts";
 import { FORMAT_VERSION } from "../../types/version.ts";
 import { parseArgs, UsageError, type ParsedArgs } from "../args.ts";
@@ -77,9 +78,20 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
     notes = loaded;
   }
 
+  pruneStaleReviews();
   let server: ReviewServer;
   try {
-    server = startServer({ session, message, port, ...(notes ? { notes } : {}) });
+    // A review sent while no agent waits is kept on disk too, so `wait` gets it even after this
+    // process exits. If that fails it still lives in memory for a `wait` on the running session.
+    const onPending = (doc: ReviewDocument | null) => {
+      try {
+        if (doc) savePendingReview(root, doc);
+        else clearPendingReview(session);
+      } catch (e) {
+        log(`could not ${doc ? "save" : "remove"} the pending review: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+    server = startServer({ session, message, port, onPending, ...(notes ? { notes } : {}) });
   } catch (e) {
     fail("server", `could not start the server: ${e instanceof Error ? e.message : String(e)}`, true);
     return ExitCode.Server;

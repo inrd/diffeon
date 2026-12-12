@@ -1,10 +1,10 @@
-import { isAlive, readSession, removeSession } from "../../server/sessions.ts";
+import { claimPendingReview, isAlive, pruneStaleReviews, readSession, removeSession } from "../../server/sessions.ts";
 import type { ReviewDocument } from "../../types/comments.ts";
 import { SESSION_ID, type SessionRecord } from "../../types/session.ts";
 import { parseArgs, UsageError, type ParsedArgs } from "../args.ts";
 import { ExitCode } from "../exit-codes.ts";
 import { fail, log, printJson } from "../io.ts";
-import { newestSession } from "../session.ts";
+import { claimNewestReview, newestSession } from "../session.ts";
 
 export const WAIT_HELP = `usage: diffeon wait [--session <id>] [--json]`;
 
@@ -12,6 +12,11 @@ export const WAIT_HELP = `usage: diffeon wait [--session <id>] [--json]`;
  * `diffeon wait`: block until the human presses "Send to agent", print the review document, exit 0.
  * Without `--session`, waits on the newest running session of the repository `cwd` is in (any
  * session, outside a repository). Output is always JSON.
+ *
+ * A review sent while no `wait` was blocked outlives its session (see sessions.ts). `--session`
+ * on a session that is no longer running delivers that review before reporting it closed (4) or
+ * unknown (5). Without `--session`, when no session of the repository runs, the newest such
+ * review of the repository is delivered. Either way it is delivered once.
  */
 export async function waitCommand(argv: string[], cwd: string): Promise<number> {
   let args: ParsedArgs;
@@ -28,11 +33,14 @@ export async function waitCommand(argv: string[], cwd: string): Promise<number> 
     throw e;
   }
 
+  pruneStaleReviews();
   const id = args.options.get("session");
   let record: SessionRecord | null;
   if (id !== undefined) {
     record = readSession(id);
     if (!record) {
+      const stored = claimPendingReview(id);
+      if (stored) return deliver(stored.review);
       fail("session_not_found", `no session ${id}`, true);
       return ExitCode.SessionNotFound;
     }
@@ -43,6 +51,8 @@ export async function waitCommand(argv: string[], cwd: string): Promise<number> 
   } else {
     record = newestSession(cwd);
     if (!record) {
+      const stored = claimNewestReview(cwd);
+      if (stored) return deliver(stored.review);
       fail("session_not_found", "no running diffeon session for this repository; pass --session <id>", true);
       return ExitCode.SessionNotFound;
     }
@@ -64,15 +74,22 @@ export async function waitCommand(argv: string[], cwd: string): Promise<number> 
     } catch {
       return closedUnsent(record.session);
     }
-    printJson(doc);
-    log(`review received: ${doc.verdict}, ${doc.comments.length} comment(s)`);
-    return ExitCode.Ok;
+    return deliver(doc);
   }
   // 410: the session ended unsent. 404 / 403: whatever holds that port now is not this session.
   return closedUnsent(record.session);
 }
 
+function deliver(doc: ReviewDocument): number {
+  printJson(doc);
+  log(`review received: ${doc.verdict}, ${doc.comments.length} comment(s)`);
+  return ExitCode.Ok;
+}
+
+/** The session is gone. A review it kept for the next `wait` is still delivered. */
 function closedUnsent(session: string): number {
+  const stored = claimPendingReview(session);
+  if (stored) return deliver(stored.review);
   fail("session_closed", `session ${session} closed without a review being sent`, true);
   return ExitCode.SessionClosedUnsent;
 }
