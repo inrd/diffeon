@@ -1,8 +1,10 @@
 import type { Server, ServerWebSocket } from "bun";
 import page from "../ui/index.html";
 import type { ReviewDocument } from "../types/comments.ts";
-import type { ChangesetMessage, ClosedUnsent, ServerMessage } from "../types/session.ts";
+import { NOTE_LIMITS, type FocusResult, type NoteResult } from "../types/notes.ts";
+import type { ChangesetMessage, ClosedUnsent, FocusMessage, NotesMessage, ServerMessage } from "../types/session.ts";
 import { FORMAT_VERSION } from "../types/version.ts";
+import { parseFocus, parseNote, type NotesState } from "./notes.ts";
 import { parseReviewDraft } from "./review.ts";
 
 export interface ServerOptions {
@@ -11,6 +13,8 @@ export interface ServerOptions {
   /** 0 picks a free port. */
   port?: number;
   hostname?: string;
+  /** Notes and tour from the `--notes` sidecar, already checked with parseNotesDocument. */
+  notes?: NotesState;
 }
 
 export interface ReviewServer {
@@ -26,13 +30,20 @@ interface SocketData {
 }
 
 const UI_TOPIC = "ui";
+const ENDPOINTS = new Set(["/ws", "/api/wait", "/api/note", "/api/focus"]);
+const NOTE_LIMIT = NOTE_LIMITS.notes;
+
+/** Largest JSON body `POST /api/note` and `/api/focus` accept, in bytes. */
+const MAX_BODY = 256 * 1024;
 
 /**
- * Serves the bundled UI, pushes the changeset over a WebSocket, takes the human's review back on
- * the same socket and hands it to `diffeon wait` (`POST /api/wait`, a long poll). Binds to
- * loopback only. Both endpoints need the session id, and are refused to other origins and to
+ * Serves the bundled UI, pushes the changeset and the agent's notes over a WebSocket, takes the
+ * human's review back on the same socket and hands it to `diffeon wait` (`POST /api/wait`, a long
+ * poll). `diffeon note` and `diffeon focus` post to `/api/note` and `/api/focus`. Binds to
+ * loopback only. Every endpoint needs the session id, and is refused to other origins and to
  * unexpected Host headers (DNS rebinding), so other web pages can neither read the code under
- * review nor take the review.
+ * review, take the review, nor write notes. The POST endpoints also require a JSON content type,
+ * which a cross-site form cannot send.
  */
 export function startServer(opts: ServerOptions): ReviewServer {
   const hostname = opts.hostname ?? "127.0.0.1";
@@ -45,6 +56,11 @@ export function startServer(opts: ServerOptions): ReviewServer {
   /** Blocked `wait` calls; each gets the next review, or null when the session ends. */
   const waiters = new Set<(r: ReviewDocument | null) => void>();
   let stopping = false;
+  const files = opts.message.files.map((f) => f.ops);
+  const notes = { notes: [...(opts.notes?.notes ?? [])], tour: [...(opts.notes?.tour ?? [])] };
+  const noteIds = new Set(notes.notes.map((n) => n.id));
+  /** The last `focus` request, replayed to tabs that open later. */
+  let focus: FocusMessage | null = null;
 
   const send = (ws: ServerWebSocket<SocketData>, m: ServerMessage): void => {
     ws.send(JSON.stringify(m));
@@ -53,6 +69,51 @@ export function startServer(opts: ServerOptions): ReviewServer {
     const m: ServerMessage = { version: FORMAT_VERSION, type: "waiting", agents: waiters.size };
     server.publish(UI_TOPIC, JSON.stringify(m));
   };
+
+  const notesMessage = (added?: string): NotesMessage => ({
+    version: FORMAT_VERSION,
+    type: "notes",
+    notes: notes.notes,
+    tour: notes.tour,
+    ...(added ? { added } : {}),
+  });
+  const badRequest = (code: string, message: string) => Response.json({ version: FORMAT_VERSION, error: { code, message } }, { status: 400 });
+
+  /** Reads a JSON request body, or answers why it can't. */
+  async function jsonBody(req: Request): Promise<{ ok: true; value: unknown } | { ok: false; res: Response }> {
+    if (req.method !== "POST") return { ok: false, res: new Response("use POST", { status: 405, headers: { Allow: "POST" } }) };
+    if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json"))
+      return { ok: false, res: new Response("expected application/json", { status: 415 }) };
+    const text = await req.text();
+    if (text.length > MAX_BODY) return { ok: false, res: badRequest("too_large", "request body is too large") };
+    try {
+      return { ok: true, value: JSON.parse(text) };
+    } catch {
+      return { ok: false, res: badRequest("not_json", "request body is not JSON") };
+    }
+  }
+
+  async function addNote(req: Request): Promise<Response> {
+    const body = await jsonBody(req);
+    if (!body.ok) return body.res;
+    if (notes.notes.length >= NOTE_LIMIT) return badRequest("invalid_note", "this session has too many notes");
+    const note = parseNote(body.value, files, "note", noteIds, "live", notes.notes.length + 1);
+    if (typeof note === "string") return badRequest("invalid_note", note);
+    notes.notes.push(note);
+    server.publish(UI_TOPIC, JSON.stringify(notesMessage(note.id)));
+    return Response.json({ version: FORMAT_VERSION, session: opts.session, note } satisfies NoteResult);
+  }
+
+  async function setFocus(req: Request): Promise<Response> {
+    const body = await jsonBody(req);
+    if (!body.ok) return body.res;
+    const f = parseFocus(body.value, files);
+    if (typeof f === "string") return badRequest("invalid_focus", f);
+    focus = { version: FORMAT_VERSION, type: "focus", ...f };
+    const browsers = server.subscriberCount(UI_TOPIC);
+    server.publish(UI_TOPIC, JSON.stringify(focus));
+    return Response.json({ version: FORMAT_VERSION, session: opts.session, ...f, browsers } satisfies FocusResult);
+  }
 
   function receive(ws: ServerWebSocket<SocketData>, raw: string | Buffer): void {
     let msg: unknown;
@@ -115,12 +176,14 @@ export function startServer(opts: ServerOptions): ReviewServer {
     routes: { "/": page },
     fetch(req, srv) {
       const url = new URL(req.url);
-      if (url.pathname !== "/ws" && url.pathname !== "/api/wait") return new Response("not found", { status: 404 });
+      if (!ENDPOINTS.has(url.pathname)) return new Response("not found", { status: 404 });
       const host = req.headers.get("host");
       const origin = req.headers.get("origin");
       if (!allowedHost(host) || (origin !== null && origin !== `http://${host}`)) return new Response("forbidden", { status: 403 });
       if (url.searchParams.get("session") !== opts.session) return new Response("unknown session", { status: 404 });
       if (url.pathname === "/api/wait") return wait(req, srv);
+      if (url.pathname === "/api/note") return addNote(req);
+      if (url.pathname === "/api/focus") return setFocus(req);
       if (srv.upgrade(req, { data: { session: opts.session } })) return undefined;
       return new Response("expected a WebSocket upgrade", { status: 426 });
     },
@@ -129,6 +192,8 @@ export function startServer(opts: ServerOptions): ReviewServer {
       open(ws) {
         ws.subscribe(UI_TOPIC);
         ws.send(payload);
+        send(ws, notesMessage());
+        if (focus) send(ws, focus);
         send(ws, { version: FORMAT_VERSION, type: "waiting", agents: waiters.size });
       },
       message: receive,

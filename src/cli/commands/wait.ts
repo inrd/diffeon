@@ -1,11 +1,10 @@
-import { realpathSync } from "node:fs";
-import { repoRoot } from "../../git/changeset.ts";
-import { isAlive, listSessions, readSession, removeSession } from "../../server/sessions.ts";
+import { isAlive, readSession, removeSession } from "../../server/sessions.ts";
 import type { ReviewDocument } from "../../types/comments.ts";
 import { SESSION_ID, type SessionRecord } from "../../types/session.ts";
 import { parseArgs, UsageError, type ParsedArgs } from "../args.ts";
 import { ExitCode } from "../exit-codes.ts";
 import { fail, log, printJson } from "../io.ts";
+import { newestSession } from "../session.ts";
 
 export const WAIT_HELP = `usage: diffeon wait [--session <id>] [--json]`;
 
@@ -76,24 +75,4 @@ export async function waitCommand(argv: string[], cwd: string): Promise<number> 
 function closedUnsent(session: string): number {
   fail("session_closed", `session ${session} closed without a review being sent`, true);
   return ExitCode.SessionClosedUnsent;
-}
-
-/** The newest live session for the repository at `cwd`; stale records are cleaned up on the way. */
-function newestSession(cwd: string): SessionRecord | null {
-  const root = repoRoot(cwd);
-  const same = (a: string, b: string) => {
-    try {
-      return realpathSync(a) === realpathSync(b);
-    } catch {
-      return a === b;
-    }
-  };
-  for (const r of listSessions()) {
-    if (!isAlive(r)) {
-      removeSession(r.session);
-      continue;
-    }
-    if (root === null || same(r.root, root)) return r;
-  }
-  return null;
 }

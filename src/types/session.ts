@@ -1,5 +1,6 @@
 import type { FileOps } from "./ops.ts";
-import type { ReviewDraft } from "./comments.ts";
+import type { ReviewDraft, Side } from "./comments.ts";
+import type { Note, TourStep } from "./notes.ts";
 import type { FormatVersion } from "./version.ts";
 
 /**
@@ -38,7 +39,7 @@ export interface ReviewFile {
 }
 
 /** Server → browser messages on the session WebSocket. */
-export type ServerMessage = ChangesetMessage | SentMessage | RejectedMessage | WaitingMessage;
+export type ServerMessage = ChangesetMessage | SentMessage | RejectedMessage | WaitingMessage | NotesMessage | FocusMessage;
 
 export interface ChangesetMessage {
   version: FormatVersion;
@@ -69,6 +70,25 @@ export interface WaitingMessage {
   version: FormatVersion;
   type: "waiting";
   agents: number;
+}
+
+/** Every note and the tour. Sent after the changeset, and again whenever a note is added. */
+export interface NotesMessage {
+  version: FormatVersion;
+  type: "notes";
+  notes: Note[];
+  tour: TourStep[];
+  /** Id of the note just added live, if that is why this was sent. */
+  added?: string;
+}
+
+/** `diffeon focus`: show this file (and line). Also sent to a tab that opens after the request. */
+export interface FocusMessage {
+  version: FormatVersion;
+  type: "focus";
+  file: string;
+  side: Side;
+  line?: number;
 }
 
 /** Browser → server messages on the session WebSocket. */

@@ -14,6 +14,20 @@
     <p id="totals" class="dim"></p>
   </header>
   <nav><ul id="files"></ul></nav>
+  <section id="notesPanel" class="notes-panel" aria-labelledby="notesTitle" hidden>
+    <div class="notes-head">
+      <h2 id="notesTitle">Agent notes <span id="notesCount" class="dim"></span></h2>
+      <div class="tour" role="group" aria-label="Tour">
+        <span id="tourLabel" class="dim">Tour</span>
+        <button id="tourPrev" class="ghost" title="Previous stop (p)" aria-label="Previous tour stop">‹</button>
+        <span id="tourPos" class="dim"></span>
+        <button id="tourNext" class="ghost" title="Next stop (n)" aria-label="Next tour stop">›</button>
+      </div>
+    </div>
+    <ol id="notes" class="stops"></ol>
+    <h3 id="othersTitle" class="others-title" hidden>Other notes</h3>
+    <ul id="otherNotes" class="stops"></ul>
+  </section>
   <section id="review" class="review" aria-labelledby="reviewTitle">
     <h2 id="reviewTitle">Review <span id="count" class="dim"></span></h2>
     <ul id="comments"></ul>
@@ -35,6 +49,7 @@
     <span><kbd>c</kbd> morph/classic</span>
     <span><kbd>s</kbd> unified/split</span>
     <span><kbd>m</kbd> comment</span>
+    <span><kbd>n</kbd>/<kbd>p</kbd> tour</span>
   </footer>
 </aside>
 <main>
@@ -63,10 +78,13 @@
     <label class="scrub"><span>before</span><input id="t" type="range" min="0" max="1000" value="0" aria-label="Timeline from before to after"><span>after</span></label>
   </div>
   <p id="note" class="note" hidden></p>
-  <div id="stage" class="stage" tabindex="-1">
-    <canvas id="canvas"></canvas>
-    <div id="sizer"></div>
-    <div id="empty" class="empty" hidden></div>
+  <div class="workspace">
+    <div id="stage" class="stage" tabindex="-1">
+      <canvas id="canvas"></canvas>
+      <div id="sizer"></div>
+      <div id="empty" class="empty" hidden></div>
+    </div>
+    <aside id="lane" class="lane" aria-label="Notes on this region" hidden><div id="cards" class="cards"></div></aside>
   </div>
   <form id="composer" class="composer" hidden>
     <div class="composer-head"><span id="composerTarget" class="path"></span><span class="dim">⌘/Ctrl+Enter to add · Esc to cancel</span></div>

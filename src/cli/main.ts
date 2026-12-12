@@ -1,21 +1,28 @@
 #!/usr/bin/env bun
 import { FORMAT_VERSION } from "../types/version.ts";
+import { focusCommand } from "./commands/focus.ts";
+import { noteCommand } from "./commands/note.ts";
 import { opsCommand } from "./commands/ops.ts";
 import { reviewCommand } from "./commands/review.ts";
 import { waitCommand } from "./commands/wait.ts";
 import { ExitCode } from "./exit-codes.ts";
-import { fail, log, printJson } from "./io.ts";
+import { log, printJson } from "./io.ts";
 
 export const VERSION = "0.0.0";
 
 const HELP = `diffeon: review a changeset as an animated morph
 
 usage:
-  diffeon [<rev-range> | --staged | --worktree] [--no-open] [--port <n>]
+  diffeon [<rev-range> | --staged | --worktree] [--no-open] [--port <n>] [--notes <file.json>]
                                                   open the review UI; prints {url, session}
   diffeon ops [<rev-range> ...] [--json]          print detected operations per file
   diffeon wait [--session <id>] [--json]          block until the review is sent; print it
                                                   exit 4: session closed unsent, 5: no such session
+  diffeon note [--session <id>] --file <path> (--line <n>[-<m>] | --op <id>) --text <md | ->
+               [--side before|after] [--title <t>] [--author <a>] [--id <note-id>]
+                                                  add a note to the running session
+  diffeon focus [--session <id>] <path>[:<line>] [--side before|after]
+                                                  make the UI jump there
   diffeon --version
 
 Results are JSON on stdout; logs go to stderr.`;
@@ -36,9 +43,9 @@ export async function run(argv: string[], cwd = process.cwd()): Promise<number> 
     case "wait":
       return waitCommand(rest, cwd);
     case "note":
+      return noteCommand(rest, cwd);
     case "focus":
-      fail("not_implemented", `'${cmd}' is not implemented yet`, argv.includes("--json"));
-      return ExitCode.Usage;
+      return focusCommand(rest, cwd);
     default:
       // Anything else (nothing, a revision, a flag) is the review UI.
       return reviewCommand(argv, cwd);

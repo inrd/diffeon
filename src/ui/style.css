@@ -22,7 +22,7 @@ aside { display: flex; flex-direction: column; border-right: 1px solid var(--lin
 aside header { padding: 16px 16px 10px; }
 aside h1 { font-size: 22px; font-weight: 300; margin: 0 0 4px; }
 aside header p { margin: 0; font-size: 13px; }
-nav { flex: 1; overflow: auto; padding: 0 8px 12px; }
+nav { flex: 1; overflow: auto; padding: 0 8px 12px; min-height: 96px; }
 #files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .file > button {
   display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
@@ -66,6 +66,7 @@ main { display: flex; flex-direction: column; min-height: 0; height: 100vh; }
 .scrub { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
 input[type="range"] { flex: 1; accent-color: var(--sky); }
 .note { margin: 0; padding: 6px 14px; font-size: 13px; color: var(--dim); border-bottom: 1px solid var(--line); }
+.workspace { flex: 1; display: flex; min-height: 0; }
 .stage { position: relative; flex: 1; overflow: auto; background: var(--panel); }
 .stage canvas { position: absolute; top: 0; left: 0; display: block; }
 #sizer { pointer-events: none; }
@@ -97,3 +98,40 @@ textarea {
 .composer-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 12px; }
 .composer-head .path { font-size: 13px; }
 .composer-actions { display: flex; gap: 8px; }
+
+/* Notes */
+.notes-panel { border-top: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 6px; max-height: 32vh; overflow: auto; }
+.notes-head { display: flex; align-items: center; gap: 8px; }
+.notes-head h2 { font-size: 13px; font-weight: 600; margin: 0; flex: 1; }
+.tour { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.tour .ghost { min-height: 24px; min-width: 24px; }
+.stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.others-title { font-size: 12px; font-weight: 600; color: var(--dim); margin: 6px 0 0; }
+.note-item button { grid-template-columns: auto 1fr; column-gap: 8px; }
+.note-item .num { grid-row: span 2; font: 600 12px var(--mono); color: var(--dim); min-width: 1.5em; text-align: right; }
+.note-item.current .num { color: var(--mint); }
+.note-item .title, .note-item .meta { grid-column: 2; }
+.note-item button {
+  display: grid; gap: 1px; width: 100%; text-align: left; border: 0; cursor: pointer; font-size: 13px;
+  background: none; padding: 5px 8px; border-radius: 8px; border-left: 3px solid var(--line);
+}
+.note-item button:hover { background: rgba(94, 230, 168, .06); }
+.note-item.current button { background: var(--panel); border-left-color: var(--mint); }
+.note-item.fresh button { background: rgba(94, 230, 168, .14); transition: background 1s; }
+.note-item .meta { font: 11px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+.title code, .card-body code { font: 12px var(--mono); background: rgba(143, 211, 255, .1); border-radius: 4px; padding: 0 3px; }
+/* Notes sit in their own lane beside the code, aligned with their rows, so they never cover it. */
+.lane { flex: none; width: clamp(220px, 28%, 340px); position: relative; overflow: hidden; background: var(--panel); border-left: 1px solid var(--line); }
+.cards { position: absolute; top: 0; left: 8px; right: 8px; }
+.card {
+  position: absolute; left: 0; right: 0; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--mint);
+  border-radius: 8px; font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); animation: card-in .25s ease-out;
+}
+.card.current { border-color: var(--mint); }
+.card-head {
+  display: grid; gap: 1px; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
+  padding: 6px 10px; font-size: 13px;
+}
+.card-head .dim { font: 11px var(--mono); }
+.card-body { padding: 0 10px 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+@keyframes card-in { from { opacity: 0; } to { opacity: 1; } }

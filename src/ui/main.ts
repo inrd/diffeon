@@ -3,11 +3,28 @@ import { drawSplit, drawUnified, splitSize, unifiedSize } from "../render/classi
 import { drawMorph, morphSize } from "../render/morph.ts";
 import { DEFAULT_TIMELINE, frame } from "../timeline/index.ts";
 import { THEME, rgba } from "../render/theme.ts";
-import type { ReviewComment, ReviewDraft, Verdict } from "../types/comments.ts";
+import type { ReviewComment, ReviewDraft, Side, Verdict } from "../types/comments.ts";
+import type { Note, TourStep } from "../types/notes.ts";
 import type { OpKind } from "../types/ops.ts";
-import type { ChangesetMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
+import type { ChangesetMessage, FocusMessage, NotesMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
 import { lineLabel, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
 import { FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
+import {
+  firstRow,
+  inlineMarkdown,
+  morphRowLines,
+  rangeLabel,
+  regionFor,
+  sidebarLists,
+  splitRowLines,
+  stackTops,
+  stepAnchor,
+  stopInRegion,
+  tourStops,
+  unifiedRowLines,
+  type RowLines,
+} from "./notes.ts";
+import type { LineRange } from "../types/ops.ts";
 
 const cfg = DEFAULT_TIMELINE;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -42,7 +59,27 @@ const state = {
   /** The draft review: comments so far, and the line selection the composer is open for. */
   comments: [] as ReviewComment[],
   selection: null as Selection | null,
+  /** The agent's notes and tour, as the server resolved them. */
+  notes: [] as Note[],
+  tour: [] as TourStep[],
+  /** Bumped whenever notes change, so the inline cards know to rebuild. */
+  notesRev: 0,
+  /** Position in tourStops(), -1 before the first `n`. */
+  tourAt: -1,
+  /** Lines highlighted by `diffeon focus` or the current tour stop. Cleared by other navigation. */
+  mark: null as Anchor | null,
+  /** The note the tour or a click is showing. */
+  activeNote: null as string | null,
+  /** Note just added live; highlighted for a moment in the sidebar. */
+  fresh: null as string | null,
+  collapsed: new Set<string>(),
 };
+
+interface Anchor {
+  file: string;
+  side: Side;
+  lines: LineRange;
+}
 
 // ---- connection ----
 
@@ -62,6 +99,10 @@ function connect(): void {
         return load(msg);
       case "waiting":
         return setWaiting(msg.agents);
+      case "notes":
+        return setNotes(msg);
+      case "focus":
+        return focusOn(msg);
       case "sent":
         return sent(msg.sentAt, msg.delivered);
       case "rejected":
@@ -94,7 +135,8 @@ function load(msg: ChangesetMessage): void {
   }
   $("totals").textContent = `${msg.files.length} file${msg.files.length === 1 ? "" : "s"} · ${state.stops.filter((s) => s.region >= 0).length} regions · −${del} +${ins} lines really changed`;
   restoreDraft();
-  go(0, true);
+  // Opening the page is not browsing: the tour starts before its first stop.
+  go(0, true, false);
 }
 
 // ---- navigation ----
@@ -106,14 +148,26 @@ const current = () => {
   return { s, file, region: s.region >= 0 ? s.region : null };
 };
 
-function go(at: number, autoplay: boolean): void {
+/**
+ * Shows stop `at`. Browsing (`syncTour`) onto a region that holds a tour stop moves the tour to
+ * that stop; a region without one leaves the tour where it was.
+ */
+function go(at: number, autoplay: boolean, syncTour = true): void {
   if (!state.stops.length) {
     renderAll();
     return;
   }
   state.at = Math.max(0, Math.min(state.stops.length - 1, at));
-  setPlaying(false);
+  const s = state.stops[state.at]!;
+  if (syncTour && s.region >= 0) {
+    const f = state.files[s.file]!;
+    const k = stopInRegion(tourStops(state.notes, state.tour, fileOrder()), state.notes, f.file.ops.path, f.regions, s.region);
+    if (k >= 0) state.tourAt = k;
+  }
+  state.mark = null;
+  state.activeNote = null;
   state.t = 0;
+  setPlaying(false);
   stage.scrollTo(0, 0);
   renderAll();
   const c = current();
@@ -184,6 +238,7 @@ function renderAll(): void {
   renderSidebar();
   renderBar();
   renderReview();
+  renderNotes();
   draw();
 }
 
@@ -288,7 +343,9 @@ function draw(): void {
   clear(surface);
   slider.value = String(Math.round(state.t * 1000));
   picker = null;
+  rowLines = null;
   if (!c || c.region === null) {
+    renderCards("");
     sizer.style.width = sizer.style.height = "0px";
     empty.hidden = false;
     empty.textContent = !c
@@ -308,15 +365,13 @@ function draw(): void {
   let rowCount: number;
   if (c.file.view(i) === "morph") {
     const plan = c.file.plan(i);
-    const numbers = plan.numbers ?? {
-      before: Array.from({ length: plan.linesBefore }, (_, k) => r.before.start + k),
-      after: Array.from({ length: plan.linesAfter }, (_, k) => r.after.start + k),
-    };
+    const numbers = numbersOf(c.file, i);
     const v = { ...scroll, numbers };
     size = morphSize(surface, v, c.file.cols(i), cfg.arc);
     drawMorph(surface, frame(plan, state.t, cfg), v);
     rowCount = Math.max(numbers.before.length, numbers.after.length);
     picker = (row) => pickMorph(numbers, row, state.t);
+    rowLines = morphRowLines(numbers, state.t);
   } else {
     const cv = { ...scroll, language: c.file.file.ops.language, tabSize: cfg.tabSize };
     if (state.layout === "unified") {
@@ -325,24 +380,42 @@ function draw(): void {
       drawUnified(surface, rows, cv);
       rowCount = rows.length;
       picker = (row) => pickUnified(rows, row);
+      rowLines = unifiedRowLines(rows);
     } else {
       const rows = c.file.split(i);
       size = splitSize(surface, rows);
       drawSplit(surface, rows, cv);
       rowCount = rows.length;
       picker = (row, right) => pickSplit(rows, row, right);
+      rowLines = splitRowLines(rows);
     }
   }
-  drawMarks(c.file.file.ops.path, rowCount, state.layout === "split" && c.file.view(i) === "classic");
+  const split = state.layout === "split" && c.file.view(i) === "classic";
+  drawMarks(c.file.file.ops.path, rowCount, split);
+  renderCards(c.file.file.ops.path);
   // The sizer gives the scroll area its extent; the canvas only ever covers the viewport.
   sizer.style.width = `${Math.ceil(size.width)}px`;
-  sizer.style.height = `${Math.ceil(size.height)}px`;
+  sizer.style.height = `${Math.ceil(Math.max(size.height, cardsBottom))}px`;
+}
+
+/** Before/after line numbers of a region's morph rows (0 for a fold row). */
+function numbersOf(file: FileModel, i: number): { before: number[]; after: number[] } {
+  const plan = file.plan(i);
+  const r = file.regions[i]!;
+  return (
+    plan.numbers ?? {
+      before: Array.from({ length: plan.linesBefore }, (_, k) => r.before.start + k),
+      after: Array.from({ length: plan.linesAfter }, (_, k) => r.after.start + k),
+    }
+  );
 }
 
 // ---- comments ----
 
 /** Maps a canvas row (and, in split view, which half) to a file line; set by draw(). */
 let picker: ((row: number, right: boolean) => LinePick | null) | null = null;
+/** The file lines each drawn row shows, per side; set by draw(). */
+let rowLines: RowLines[] | null = null;
 
 /** Highlights the selection and marks lines that have comments, over the drawn rows. */
 function drawMarks(path: string, rows: number, split: boolean): void {
@@ -354,9 +427,31 @@ function drawMarks(path: string, rows: number, split: boolean): void {
   const half = Math.floor(surface.width / 2);
   const sel = state.selection?.file === path ? state.selection : null;
   const mine = state.comments.filter((c) => c.file === path);
+  const notes = state.notes.filter((n) => n.file === path);
+  const mark = state.mark?.file === path ? state.mark : null;
   ctx.globalAlpha = 1;
   for (let row = first; row < last; row++) {
     const y = THEME.padY + row * LH - stage.scrollTop;
+    // Notes and the focus mark go by every line a row shows (an unchanged unified row shows both sides).
+    const rl = rowLines?.[row];
+    for (const right of split ? [false, true] : [false]) {
+      if (!rl) break;
+      const x = split && right ? half : 0;
+      const w = split ? half : surface.width;
+      const shows = (a: Anchor) => {
+        if (split && (a.side === "after") !== right) return false;
+        const l = rl[a.side];
+        return l !== null && l >= a.lines.start && l <= a.lines.end;
+      };
+      if (mark && shows(mark)) {
+        ctx.fillStyle = rgba(THEME.mint, 0.12);
+        ctx.fillRect(x, y, w, LH);
+      }
+      if (notes.some(shows)) {
+        ctx.fillStyle = THEME.mint;
+        ctx.fillRect(x + 4, y + 2, 3, LH - 4);
+      }
+    }
     for (const right of split ? [false, true] : [false]) {
       const p = picker(row, right);
       if (!p) continue;
@@ -519,6 +614,171 @@ function restoreDraft(): void {
   }
 }
 
+// ---- notes, tour, focus ----
+
+const fileOrder = () => state.files.map((m) => m.file.ops.path);
+
+function setNotes(msg: NotesMessage): void {
+  state.notes = msg.notes;
+  state.tour = msg.tour;
+  state.notesRev++;
+  if (msg.added) {
+    state.fresh = msg.added;
+    const id = msg.added;
+    setTimeout(() => {
+      if (state.fresh === id) {
+        state.fresh = null;
+        renderNotes();
+      }
+    }, 4000);
+  }
+  renderNotes();
+  draw();
+}
+
+/** Jumps to the region showing `a`, on its side, and highlights it. */
+function showAnchor(a: Anchor, note?: string): void {
+  const fi = state.files.findIndex((m) => m.file.ops.path === a.file);
+  if (fi < 0) return;
+  const f = state.files[fi]!;
+  const k = regionFor(f.regions, a.side, a.lines);
+  const at = state.stops.findIndex((s) => s.file === fi && (k < 0 || s.region === k));
+  if (at < 0) return;
+  const morph = k >= 0 && f.view(k) === "morph";
+  // After-side anchors play the morph to its end, where they are; before-side ones stay at t = 0.
+  go(at, morph && a.side === "after", false);
+  if (morph && a.side === "after" && !state.playing) scrub(1);
+  state.mark = a;
+  state.activeNote = note ?? null;
+  if (note) state.collapsed.delete(note);
+  const row = k >= 0 ? anchorRow(f, k, a.side, a.lines) : -1;
+  if (row >= 0) stage.scrollTo(0, Math.max(0, THEME.padY + row * THEME.lineHeight - stage.clientHeight / 3));
+  renderNotes();
+  draw();
+}
+
+/** The row an anchor is drawn on once the region shows its side (morph: at that end). */
+function anchorRow(f: FileModel, i: number, side: Side, lines: LineRange): number {
+  if (f.view(i) === "morph") return firstRow(morphRowLines(numbersOf(f, i), side === "before" ? 0 : 1), side, lines);
+  return firstRow(state.layout === "unified" ? unifiedRowLines(f.unified(i)) : splitRowLines(f.split(i)), side, lines);
+}
+
+function tourGo(i: number): void {
+  const stops = tourStops(state.notes, state.tour, fileOrder());
+  if (!stops.length) return;
+  state.tourAt = Math.max(0, Math.min(stops.length - 1, i));
+  const a = stepAnchor(stops[state.tourAt]!, state.notes);
+  if (a) showAnchor(a, a.note?.id);
+  else renderNotes();
+}
+
+function focusOn(m: FocusMessage): void {
+  if (m.line !== undefined) return showAnchor({ file: m.file, side: m.side, lines: { start: m.line, end: m.line } });
+  const fi = state.files.findIndex((f) => f.file.ops.path === m.file);
+  if (fi >= 0) goFile(fi);
+}
+
+/** Appends `text` as a safe subset of markdown (no HTML is ever parsed). */
+function markdown(el: HTMLElement, text: string): HTMLElement {
+  for (const t of inlineMarkdown(text)) el.append(t.kind === "text" ? t.text : h(t.kind, { textContent: t.text }));
+  return el;
+}
+
+const noteTitle = (n: Note) => n.title ?? n.body.split("\n", 1)[0]!.slice(0, 80);
+
+function renderNotes(): void {
+  const panel = $("notesPanel");
+  // The lane is there whenever the session has notes, so the code width doesn't jump between regions.
+  $("lane").hidden = state.notes.length === 0;
+  const stops = tourStops(state.notes, state.tour, fileOrder());
+  panel.hidden = state.notes.length === 0 && state.tour.length === 0;
+  $("notesCount").textContent = state.notes.length ? `· ${state.notes.length}` : "";
+  $("tourLabel").textContent = state.tour.length ? "Tour" : "Notes";
+  $("tourPos").textContent = stops.length ? `${state.tourAt >= 0 ? state.tourAt + 1 : "–"} / ${stops.length}` : "";
+  $<HTMLButtonElement>("tourPrev").disabled = state.tourAt <= 0;
+  $<HTMLButtonElement>("tourNext").disabled = state.tourAt >= stops.length - 1;
+  // The numbered list is exactly what n / p step through; notes the tour skips come after it.
+  const { stops: entries, others } = sidebarLists(state.notes, state.tour, fileOrder());
+  const item = (opts: { num: string | null; title: Node; meta: string; current: boolean; fresh: boolean; onclick: () => void }) => {
+    const cls = ["note-item", opts.current ? "current" : "", opts.fresh ? "fresh" : ""].filter(Boolean).join(" ");
+    const btn = h("button", { onclick: opts.onclick });
+    if (opts.num !== null) btn.append(h("span", { className: "num", textContent: opts.num }));
+    btn.append(opts.title, h("span", { className: "meta", textContent: opts.meta }));
+    if (opts.current) btn.setAttribute("aria-current", "step");
+    const li = h("li", { className: cls }, btn);
+    if (opts.current || opts.fresh) requestAnimationFrame(() => li.scrollIntoView({ block: "nearest" }));
+    return li;
+  };
+  const noteMeta = (n: Note) => `${n.file} · ${rangeLabel(n.side, n.lines)}${n.author ? ` · ${n.author}` : ""}`;
+  $("notes").replaceChildren(
+    ...entries.map((e) => {
+      const current = e.at === state.tourAt;
+      if (e.note)
+        return item({ num: String(e.at + 1), title: markdown(h("span", { className: "title" }), noteTitle(e.note)), meta: noteMeta(e.note), current, fresh: e.note.id === state.fresh, onclick: () => tourGo(e.at) });
+      const s = e.step as Extract<TourStep, { kind: "op" }>;
+      return item({ num: String(e.at + 1), title: h("span", { className: "title", textContent: opLabel(s) }), meta: `${s.file} · ${rangeLabel(s.side, s.lines)}`, current, fresh: false, onclick: () => tourGo(e.at) });
+    }),
+  );
+  $("othersTitle").hidden = others.length === 0;
+  $("otherNotes").replaceChildren(
+    ...others.map((n) =>
+      item({ num: null, title: markdown(h("span", { className: "title" }), noteTitle(n)), meta: noteMeta(n), current: n.id === state.activeNote, fresh: n.id === state.fresh, onclick: () => showAnchor(n, n.id) }),
+    ),
+  );
+}
+
+/** "move in review.ts": what an op stop of the tour shows in the sidebar. */
+function opLabel(s: Extract<TourStep, { kind: "op" }>): string {
+  const ops = state.files.find((f) => f.file.ops.path === s.file)?.file.ops;
+  const kind = ops?.ops.find((o) => o.id === s.op)?.kind ?? "change";
+  return `${kind} in ${s.file.slice(s.file.lastIndexOf("/") + 1)}`;
+}
+
+/** Last inline-card layout, to skip rebuilding while nothing that affects it changed. */
+let cardsKey = "";
+
+/** Bottom of the lowest card, in content pixels: the scroll area must reach it. */
+let cardsBottom = 0;
+
+/**
+ * Note cards in the lane beside the code, level with the row of their first line, stacked so they
+ * never overlap. The lane follows the stage's vertical scroll.
+ */
+function renderCards(path: string): void {
+  const layer = $("cards");
+  layer.style.transform = `translateY(${-stage.scrollTop}px)`;
+  const notes = rowLines ? state.notes.filter((n) => n.file === path) : [];
+  const placed = notes.map((n) => ({ n, row: firstRow(rowLines!, n.side, n.lines) })).filter((p) => p.row >= 0).sort((a, b) => a.row - b.row);
+  const key = JSON.stringify([placed.map((p) => [p.n.id, p.row]), state.notesRev, state.activeNote, [...state.collapsed], layer.clientWidth]);
+  if (key === cardsKey) return;
+  cardsKey = key;
+  layer.replaceChildren();
+  const cards = placed.map(({ n }) => {
+    const collapsed = state.collapsed.has(n.id);
+    // An untitled note shows its first line as the title only while collapsed; open, the body says it.
+    const title = n.title ?? (collapsed ? noteTitle(n) : null);
+    const head = h("button", { className: "card-head", title: collapsed ? "Expand" : "Collapse", onclick: () => toggleCard(n.id) });
+    if (title !== null) head.append(markdown(h("span", { className: "title" }), title));
+    head.append(h("span", { className: "dim", textContent: `${rangeLabel(n.side, n.lines)}${n.author ? ` · ${n.author}` : ""}` }));
+    head.setAttribute("aria-expanded", String(!collapsed));
+    const card = h("div", { className: `card${n.id === state.activeNote ? " current" : ""}` }, head);
+    if (!collapsed) card.append(markdown(h("div", { className: "card-body" }), n.body));
+    layer.append(card);
+    return card;
+  });
+  const tops = stackTops(
+    placed.map((p, i) => ({ top: THEME.padY + p.row * THEME.lineHeight, height: cards[i]!.offsetHeight })),
+    6,
+  );
+  cards.forEach((c, i) => (c.style.top = `${tops[i]}px`));
+  cardsBottom = cards.length ? tops.at(-1)! + cards.at(-1)!.offsetHeight + THEME.padY : 0;
+}
+
+function toggleCard(id: string): void {
+  if (!state.collapsed.delete(id)) state.collapsed.add(id);
+  draw();
+}
+
 // ---- events ----
 
 const setView = (v: View) => {
@@ -534,6 +794,8 @@ $("next").onclick = () => go(state.at + 1, true);
 $("play").onclick = () => setPlaying(!state.playing);
 $("comment").onclick = commentOnRegion;
 $("send").onclick = sendReview;
+$("tourPrev").onclick = () => tourGo(state.tourAt - 1);
+$("tourNext").onclick = () => tourGo(state.tourAt + 1);
 $("summary").addEventListener("input", saveDraft);
 for (const el of document.querySelectorAll<HTMLInputElement>('input[name="verdict"]')) el.addEventListener("change", saveDraft);
 $<HTMLFormElement>("composer").onsubmit = (e) => {
@@ -558,6 +820,16 @@ canvas.addEventListener("click", (e) => {
 });
 slider.oninput = () => scrub(Number(slider.value) / 1000);
 stage.addEventListener("scroll", draw, { passive: true });
+// Scrolling over the lane scrolls the code (the lane itself follows the stage).
+$("lane").addEventListener(
+  "wheel",
+  (e) => {
+    if ((e.target as HTMLElement).closest(".card-body")) return;
+    stage.scrollBy(e.deltaX, e.deltaY);
+    e.preventDefault();
+  },
+  { passive: false },
+);
 new ResizeObserver(() => draw()).observe(stage);
 
 document.addEventListener("keydown", (e) => {
@@ -588,6 +860,12 @@ document.addEventListener("keydown", (e) => {
       break;
     case "m":
       commentOnRegion();
+      break;
+    case "n":
+      tourGo(state.tourAt + 1);
+      break;
+    case "p":
+      tourGo(state.tourAt - 1);
       break;
     case "Escape":
       if (!state.selection) return;
