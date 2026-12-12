@@ -7,6 +7,8 @@ renamed identifiers cross-fade, and only real deletions and insertions fade out 
 It is built as a review companion for agent-written changes: a coding agent launches it, can attach
 notes and a guided tour, query what changed as JSON, and receive your review comments back as JSON.
 
+![diffeon stepping through an agent's tour: a moved function travels, a rename cross-fades, new lines fade in](docs/demo.gif)
+
 > Status: early development. `diffeon ops`, the review UI, review comments, `wait`, notes, the
 > tour, `focus` and watch mode work.
 
@@ -139,6 +141,7 @@ bun test
 bun run typecheck
 bun run smoke              # build the binary and test it end to end
 bun run install-bin        # build and install the binary
+bun run demo               # re-record docs/demo.gif (needs Chrome and ffmpeg)
 ```
 
 See `CLAUDE.md` for architecture and conventions.
