@@ -135,3 +135,25 @@ bun run build                           # single binary in dist/
 Milestones, follow-ups and decisions live in solilog under the `diffeon` label (mapped to this
 folder), not in the repo: `solilog where --json` for the decisions, `solilog issue ls --here` for
 the issues. File new follow-ups there too.
+
+## Presenting a change for review
+
+Changes to this repo are presented to the user with diffeon itself, just before
+`solilog issue request-review`, and only when the user is present to answer. `diffeon wait` blocks
+until a review is sent, so skip steps 3–4 in unattended runs and say so in the handoff note.
+
+Present with a stable build, not the code under change: the `diffeon` on `PATH` (a release binary
+built from an earlier commit). If it is missing, say so and fall back to
+`bun run src/cli/main.ts`, knowing that a broken change may then break its own review.
+
+1. `diffeon ops --json` and check the detected ops match what you claim (a pure move shows `move`
+   ops with `pure: true`; a rename shows a `rename` op and no other edits on those lines).
+2. Write a notes file **outside the repository** (inside it, it shows up as a changed file), in a
+   temp directory of your own so parallel sessions don't collide. Explain the non-obvious parts:
+   `{"version":1,"notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"claude"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
+   Anchor a note by `lines` (1-based, inclusive, `after` side unless `"side":"before"`) or by `op`
+   (an id from `diffeon ops`); `tour` lists note ids or ops in reading order.
+3. `diffeon --no-open --notes <notes file>` in the background and give the printed `url` to the
+   user.
+4. `diffeon wait --session <session> --json`, then act on `comments` and `verdict`. Exit 4 means
+   the review was closed without sending. Stop the `diffeon` process you started when done.
