@@ -10,7 +10,7 @@ export function log(message: string): void {
   process.stderr.write(`diffeon: ${message}\n`);
 }
 
-export type ErrorCode = "usage" | "git" | "internal" | "not_implemented";
+export type ErrorCode = "usage" | "git" | "server" | "internal" | "not_implemented";
 
 /** Report an error: always on stderr; also as JSON on stdout when the caller asked for JSON. */
 export function fail(code: ErrorCode, message: string, json: boolean): void {

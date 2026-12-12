@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { FORMAT_VERSION } from "../types/version.ts";
 import { opsCommand } from "./commands/ops.ts";
+import { reviewCommand } from "./commands/review.ts";
 import { ExitCode } from "./exit-codes.ts";
 import { fail, log, printJson } from "./io.ts";
 
@@ -9,7 +10,8 @@ export const VERSION = "0.0.0";
 const HELP = `diffeon: review a changeset as an animated morph
 
 usage:
-  diffeon [<rev-range> | --staged | --worktree]   open the review UI (milestone 2)
+  diffeon [<rev-range> | --staged | --worktree] [--no-open] [--port <n>]
+                                                  open the review UI; prints {url, session}
   diffeon ops [<rev-range> ...] [--json]          print detected operations per file
   diffeon --version
 
@@ -31,9 +33,11 @@ export async function run(argv: string[], cwd = process.cwd()): Promise<number> 
     case "wait":
     case "note":
     case "focus":
-    default:
-      fail("not_implemented", `${cmd ? `'${cmd}'` : "the review UI"} is not implemented yet`, argv.includes("--json"));
+      fail("not_implemented", `'${cmd}' is not implemented yet`, argv.includes("--json"));
       return ExitCode.Usage;
+    default:
+      // Anything else (nothing, a revision, a flag) is the review UI.
+      return reviewCommand(argv, cwd);
   }
 }
 

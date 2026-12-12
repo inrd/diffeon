@@ -94,9 +94,7 @@ file well under 1 s.
 
 Tunables are `PAIRING` (`engine/pair.ts`) and `MOVES` (`engine/assemble.ts`). A lone moved line
 that is short or also edited is reported as delete + insert, not as a move. Tokens are line-based,
-so a rename inside a template string or a multi-line comment is not seen; that is a v2 job.
-
-v2: tree-sitter (`web-tree-sitter`) for tokens and structure.
+so a rename inside a template string or a multi-line comment is not seen (see the tree-sitter issue in solilog).
 
 ## UI
 
@@ -132,11 +130,8 @@ bun run src/cli/main.ts ops --json      # dev run (inside some git repo)
 bun run build                           # single binary in dist/
 ```
 
-## Milestones (in order; each is reviewed before the next starts)
+## Plans and roadmap
 
-1. Engine + `diffeon ops --json` (types, fixtures, snapshots). No UI.
-2. `diffeon` launches the UI: server, canvas renderer, hunk stepping, classic fallback.
-3. Review loop: comments + `diffeon wait`.
-4. Notes, tour, `note`, `focus`, sidecar loading.
-5. Watch mode, then single-binary release.
-6. v2 engine with tree-sitter.
+Milestones, follow-ups and decisions live in solilog under the `diffeon` label (mapped to this
+folder), not in the repo: `solilog where --json` for the decisions, `solilog issue ls --here` for
+the issues. File new follow-ups there too.

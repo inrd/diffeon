@@ -7,7 +7,8 @@ renamed identifiers cross-fade, and only real deletions and insertions fade out 
 It is built as a review companion for agent-written changes: a coding agent launches it, can attach
 notes and a guided tour, query what changed as JSON, and receive your review comments back as JSON.
 
-> Status: early development. `diffeon ops` works; the browser UI is not built yet.
+> Status: early development. `diffeon ops` and the review UI work; review comments, `wait`,
+> notes and watch mode are not built yet.
 
 ## Install
 

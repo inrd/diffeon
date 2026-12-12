@@ -1,5 +1,5 @@
 import { diffFile } from "../../engine/index.ts";
-import { readChangeset, parseRevs, GitError, type ChangeSpec } from "../../git/changeset.ts";
+import { readChangeset, parseRevs, GitError, type ChangeSpec, type Changeset } from "../../git/changeset.ts";
 import type { FileOps, OpsDocument, OpKind } from "../../types/ops.ts";
 import { OP_KINDS } from "../../types/ops.ts";
 import { FORMAT_VERSION } from "../../types/version.ts";
@@ -20,7 +20,11 @@ export function specFromArgs(positionals: string[], flags: Set<string>): ChangeS
 }
 
 export function computeOps(cwd: string, spec: ChangeSpec, paths: string[]): OpsDocument {
-  const cs = readChangeset(cwd, spec, paths);
+  return opsOf(readChangeset(cwd, spec, paths));
+}
+
+/** Ops for an already-read changeset; `files[i]` belongs to `cs.files[i]`. */
+export function opsOf(cs: Changeset): OpsDocument {
   const files: FileOps[] = cs.files.map((f) => {
     const result =
       f.status === "binary"

@@ -14,16 +14,45 @@ export interface PlannedGlyph {
   moving: boolean;
   /** A swap that belongs to a rename op. */
   rename: boolean;
+  /** Id of the op that produced this glyph. */
+  op: string;
+  /**
+   * Set for the tokens of a wholly deleted or inserted line: both ends are in that side's
+   * coordinates (the line fades in place, it does not travel). Otherwise y0 is a before line and y1
+   * an after line.
+   */
+  lineOnly?: "before" | "after";
   x0: number;
   y0: number;
   x1: number;
   y1: number;
 }
 
+/** `fold` marks the row standing for a folded run of unchanged lines (regions only). */
+export type BandKind = "shift" | "move" | "edit" | "delete" | "insert" | "fold";
+
+/**
+ * A highlighted run of lines (a changed line pair, a moved line, a deleted or inserted block).
+ * y/h are 0-based line and height on each side; `lineOnly` as for glyphs.
+ */
+export interface PlannedBand {
+  kind: BandKind;
+  op: string;
+  moving: boolean;
+  lineOnly?: "before" | "after";
+  y0: number;
+  h0: number;
+  y1: number;
+  h1: number;
+}
+
 export interface MorphPlan {
   glyphs: PlannedGlyph[];
+  bands: PlannedBand[];
   linesBefore: number;
   linesAfter: number;
+  /** The 1-based line number shown on each row (0 for a fold row), when rows are not plain lines. */
+  numbers?: { before: number[]; after: number[] };
 }
 
 /**
@@ -35,17 +64,20 @@ export function planMorph(before: string, after: string, diff: DiffResult, tabSi
   const A = side(splitText(before).lines, tok.tokenize, tabSize);
   const B = side(splitText(after).lines, tok.tokenize, tabSize);
   const glyphs: PlannedGlyph[] = [];
+  const bands: PlannedBand[] = [];
+  const band = (kind: BandKind, op: string, moving: boolean, p: LinePair) =>
+    bands.push({ kind, op, moving, y0: p.before.start - 1, h0: p.before.end - p.before.start + 1, y1: p.after.start - 1, h1: p.after.end - p.after.start + 1 });
   const parents = new Map(diff.ops.map((op) => [op.id, op]));
   const isMoving = (op: Op) => op.kind === "move" || (op.parent !== undefined && parents.get(op.parent)?.kind === "move");
 
-  const keepPairs = (pairs: LinePair[], role: GlyphRole, moving: boolean) => {
+  const keepPairs = (op: string, pairs: LinePair[], role: GlyphRole, moving: boolean) => {
     for (const p of pairs) {
       const ta = A.range(p.before.start, p.before.end);
       const tb = B.range(p.after.start, p.after.end);
       for (let k = 0; k < ta.length && k < tb.length; k++) {
         const a = ta[k]!;
         const b = tb[k]!;
-        glyphs.push({ text: b.token.text, token: b.token.kind, role, moving, rename: false, x0: a.x, y0: a.y, x1: b.x, y1: b.y });
+        glyphs.push({ text: b.token.text, token: b.token.kind, role, moving, rename: false, op, x0: a.x, y0: a.y, x1: b.x, y1: b.y });
       }
     }
   };
@@ -59,33 +91,46 @@ export function planMorph(before: string, after: string, diff: DiffResult, tabSi
         for (let k = 0; k < n; k++) {
           pairs.push({ before: { start: op.before.start + k, end: op.before.start + k }, after: { start: op.after.start + k, end: op.after.start + k } });
         }
-        keepPairs(pairs, "keep", false);
+        keepPairs(op.id, pairs, "keep", false);
         break;
       }
       case "shift":
-        keepPairs(op.pairs, "keep", false);
+        keepPairs(op.id, op.pairs, "keep", false);
+        for (const p of op.pairs) band("shift", op.id, false, p);
         break;
       case "move":
-        keepPairs(op.pairs, "move", true);
+        keepPairs(op.id, op.pairs, "move", true);
+        for (const p of op.pairs) band("move", op.id, true, p);
         break;
       case "edit":
-        for (const p of op.pairs) for (const t of p.tokens) glyphs.push(...editGlyphs(t, p, A, B, moving));
+        for (const p of op.pairs) {
+          for (const t of p.tokens) glyphs.push(...editGlyphs(op.id, t, p, A, B, moving));
+          band("edit", op.id, moving, p);
+        }
         break;
-      case "delete":
+      case "delete": {
         for (const g of A.range(op.before.start, op.before.end)) {
-          glyphs.push({ text: g.token.text, token: g.token.kind, role: "delete", moving, rename: false, x0: g.x, y0: g.y, x1: g.x, y1: g.y });
+          glyphs.push({ text: g.token.text, token: g.token.kind, role: "delete", moving, rename: false, op: op.id, lineOnly: "before", x0: g.x, y0: g.y, x1: g.x, y1: g.y });
         }
+        const y = op.before.start - 1;
+        const h = op.before.end - op.before.start + 1;
+        bands.push({ kind: "delete", op: op.id, moving, lineOnly: "before", y0: y, h0: h, y1: y, h1: h });
         break;
-      case "insert":
+      }
+      case "insert": {
         for (const g of B.range(op.after.start, op.after.end)) {
-          glyphs.push({ text: g.token.text, token: g.token.kind, role: "insert", moving, rename: false, x0: g.x, y0: g.y, x1: g.x, y1: g.y });
+          glyphs.push({ text: g.token.text, token: g.token.kind, role: "insert", moving, rename: false, op: op.id, lineOnly: "after", x0: g.x, y0: g.y, x1: g.x, y1: g.y });
         }
+        const y = op.after.start - 1;
+        const h = op.after.end - op.after.start + 1;
+        bands.push({ kind: "insert", op: op.id, moving, lineOnly: "after", y0: y, h0: h, y1: y, h1: h });
         break;
+      }
       case "rename":
         break;
     }
   }
-  return { glyphs, linesBefore: A.count, linesAfter: B.count };
+  return { glyphs, bands, linesBefore: A.count, linesAfter: B.count };
 }
 
 interface Placed {
@@ -130,7 +175,7 @@ export function visualColumns(text: string, tabSize: number): number[] {
   return out;
 }
 
-function editGlyphs(t: TokenOp, p: LinePair, A: Side, B: Side, moving: boolean): PlannedGlyph[] {
+function editGlyphs(op: string, t: TokenOp, p: LinePair, A: Side, B: Side, moving: boolean): PlannedGlyph[] {
   // Tokens that only exist on one side ride along with their line, so they don't detach mid-fade.
   const alongAfter = (line: number) => Math.min(p.after.start + (line - p.before.start), p.after.end) - 1;
   const alongBefore = (line: number) => Math.min(p.before.start + (line - p.after.start), p.before.end) - 1;
@@ -138,23 +183,23 @@ function editGlyphs(t: TokenOp, p: LinePair, A: Side, B: Side, moving: boolean):
     case "keep": {
       const a = A.at(t.before.line, t.before.col);
       const b = B.at(t.after.line, t.after.col);
-      return [{ text: a.token.text, token: a.token.kind, role: moving ? "move" : "keep", moving, rename: false, x0: a.x, y0: a.y, x1: b.x, y1: b.y }];
+      return [{ text: a.token.text, token: a.token.kind, role: moving ? "move" : "keep", moving, rename: false, op, x0: a.x, y0: a.y, x1: b.x, y1: b.y }];
     }
     case "delete": {
       const a = A.at(t.before.line, t.before.col);
-      return [{ text: a.token.text, token: a.token.kind, role: "delete", moving, rename: false, x0: a.x, y0: a.y, x1: a.x, y1: alongAfter(t.before.line) }];
+      return [{ text: a.token.text, token: a.token.kind, role: "delete", moving, rename: false, op, x0: a.x, y0: a.y, x1: a.x, y1: alongAfter(t.before.line) }];
     }
     case "insert": {
       const b = B.at(t.after.line, t.after.col);
-      return [{ text: b.token.text, token: b.token.kind, role: "insert", moving, rename: false, x0: b.x, y0: alongBefore(t.after.line), x1: b.x, y1: b.y }];
+      return [{ text: b.token.text, token: b.token.kind, role: "insert", moving, rename: false, op, x0: b.x, y0: alongBefore(t.after.line), x1: b.x, y1: b.y }];
     }
     case "swap": {
       const a = A.at(t.before.line, t.before.col);
       const b = B.at(t.after.line, t.after.col);
       const rename = t.rename !== undefined;
       return [
-        { text: a.token.text, token: a.token.kind, role: "swapOut", moving, rename, x0: a.x, y0: a.y, x1: b.x, y1: b.y },
-        { text: b.token.text, token: b.token.kind, role: "swapIn", moving, rename, x0: a.x, y0: a.y, x1: b.x, y1: b.y },
+        { text: a.token.text, token: a.token.kind, role: "swapOut", moving, rename, op, x0: a.x, y0: a.y, x1: b.x, y1: b.y },
+        { text: b.token.text, token: b.token.kind, role: "swapIn", moving, rename, op, x0: a.x, y0: a.y, x1: b.x, y1: b.y },
       ];
     }
   }

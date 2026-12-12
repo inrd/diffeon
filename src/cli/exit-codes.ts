@@ -11,5 +11,7 @@ export const ExitCode = {
   SessionClosedUnsent: 4,
   /** `wait` / `note` / `focus`: no such session. */
   SessionNotFound: 5,
+  /** The review server could not start (for example, `--port` is already in use). */
+  Server: 6,
 } as const;
 export type ExitCode = (typeof ExitCode)[keyof typeof ExitCode];

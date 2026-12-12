@@ -1,0 +1,190 @@
+import { getTokenizer, type Tokenizer } from "../engine/index.ts";
+import { myers } from "../engine/myers.ts";
+import { visualColumns } from "../timeline/index.ts";
+import { codeFont, type Surface } from "./canvas.ts";
+import { gutterWidth } from "./morph.ts";
+import { rgba, THEME, tokenColor } from "./theme.ts";
+
+export type ClassicKind = "same" | "del" | "ins";
+
+export interface ClassicLine {
+  kind: ClassicKind;
+  /** 1-based line number on its side. */
+  line: number;
+  text: string;
+}
+
+/** One row of a unified diff: a line from before (del), after (ins), or both (same). */
+export interface UnifiedRow {
+  kind: ClassicKind;
+  before: number | null;
+  after: number | null;
+  text: string;
+}
+
+/** One row of a split diff: left is before, right is after; either can be empty. */
+export interface SplitRow {
+  left: ClassicLine | null;
+  right: ClassicLine | null;
+}
+
+/**
+ * Pure: a classic exact-line diff of two line windows (what `git diff` would show), as unified
+ * rows. `firstBefore` / `firstAfter` are the 1-based numbers of the first line of each window.
+ */
+export function unifiedRows(before: string[], after: string[], firstBefore = 1, firstAfter = 1): UnifiedRow[] {
+  const ids = new Map<string, number>();
+  const id = (s: string) => {
+    let v = ids.get(s);
+    if (v === undefined) ids.set(s, (v = ids.size));
+    return v;
+  };
+  const matches = myers(before.map(id), after.map(id));
+  const rows: UnifiedRow[] = [];
+  let i = 0;
+  let j = 0;
+  for (const [x, y] of [...matches, [before.length, after.length] as [number, number]]) {
+    while (i < x) rows.push({ kind: "del", before: firstBefore + i, after: null, text: before[i++]! });
+    while (j < y) rows.push({ kind: "ins", before: null, after: firstAfter + j, text: after[j++]! });
+    if (x < before.length && y < after.length) {
+      rows.push({ kind: "same", before: firstBefore + x, after: firstAfter + y, text: after[y]! });
+      i = x + 1;
+      j = y + 1;
+    }
+  }
+  return rows;
+}
+
+/** Pure: side-by-side rows; each run of deletions is paired up with the insertions that follow it. */
+export function splitRows(rows: UnifiedRow[]): SplitRow[] {
+  const out: SplitRow[] = [];
+  for (let k = 0; k < rows.length; ) {
+    const r = rows[k]!;
+    if (r.kind === "same") {
+      out.push({ left: { kind: "same", line: r.before!, text: r.text }, right: { kind: "same", line: r.after!, text: r.text } });
+      k++;
+      continue;
+    }
+    const dels: ClassicLine[] = [];
+    const ins: ClassicLine[] = [];
+    while (k < rows.length && rows[k]!.kind === "del") dels.push({ kind: "del", line: rows[k]!.before!, text: rows[k++]!.text });
+    while (k < rows.length && rows[k]!.kind === "ins") ins.push({ kind: "ins", line: rows[k]!.after!, text: rows[k++]!.text });
+    for (let n = 0; n < Math.max(dels.length, ins.length); n++) out.push({ left: dels[n] ?? null, right: ins[n] ?? null });
+  }
+  return out;
+}
+
+export interface ClassicView {
+  scrollX: number;
+  scrollY: number;
+  language: string;
+  tabSize: number;
+}
+
+const maxCols = (texts: Iterable<string>, tab: number) => {
+  let m = 0;
+  for (const t of texts) m = Math.max(m, visualColumns(t, tab).at(-1) ?? 0);
+  return m;
+};
+
+export function unifiedSize(s: Surface, rows: UnifiedRow[], tab: number): { width: number; height: number } {
+  const maxLine = rows.reduce((m, r) => Math.max(m, r.before ?? 0, r.after ?? 0), 1);
+  return {
+    width: 2 * gutterWidth(s, maxLine) + 2 * s.charWidth + THEME.padX + (maxCols(rows.map((r) => r.text), tab) + 2) * s.charWidth,
+    height: THEME.padY * 2 + rows.length * THEME.lineHeight,
+  };
+}
+
+/** Split view always fits the viewport width; long lines are clipped per side. */
+export function splitSize(s: Surface, rows: SplitRow[]): { width: number; height: number } {
+  return { width: s.width, height: THEME.padY * 2 + rows.length * THEME.lineHeight };
+}
+
+function drawCode(s: Surface, tok: Tokenizer, tab: number, text: string, x: number, y: number): void {
+  const { ctx, charWidth: cw } = s;
+  const cols = visualColumns(text, tab);
+  for (const t of tok.tokenize(text)) {
+    ctx.font = codeFont(t.kind === "comment");
+    ctx.fillStyle = tokenColor(t.kind);
+    ctx.fillText(t.text, x + cols[t.col]! * cw, y);
+  }
+  ctx.font = codeFont();
+}
+
+function rowBackground(s: Surface, kind: ClassicKind, x: number, y: number, w: number): void {
+  if (kind === "same") return;
+  const c = kind === "del" ? THEME.pink : THEME.mint;
+  s.ctx.fillStyle = rgba(c, kind === "del" ? 0.14 : 0.12);
+  s.ctx.fillRect(x, y, w, THEME.lineHeight);
+  s.ctx.fillStyle = c;
+  s.ctx.fillRect(x, y, 3, THEME.lineHeight);
+}
+
+export function drawUnified(s: Surface, rows: UnifiedRow[], v: ClassicView): void {
+  const { ctx, charWidth: cw } = s;
+  const LH = THEME.lineHeight;
+  const tok = getTokenizer(v.language);
+  const maxLine = rows.reduce((m, r) => Math.max(m, r.before ?? 0, r.after ?? 0), 1);
+  const g = gutterWidth(s, maxLine);
+  const codeX = 2 * g + 2 * cw + THEME.padX - v.scrollX;
+  const first = Math.max(0, Math.floor((v.scrollY - THEME.padY) / LH));
+  const last = Math.min(rows.length, Math.ceil((v.scrollY - THEME.padY + s.height) / LH));
+  ctx.globalAlpha = 1;
+  for (let k = first; k < last; k++) {
+    const r = rows[k]!;
+    const y = THEME.padY + k * LH - v.scrollY;
+    rowBackground(s, r.kind, 0, y, s.width);
+    drawCode(s, tok, v.tabSize, r.text, codeX, y + LH / 2);
+  }
+  // Gutter: before number, after number, sign.
+  ctx.fillStyle = THEME.panel;
+  ctx.fillRect(0, 0, 2 * g + 2 * cw, s.height);
+  ctx.textAlign = "right";
+  for (let k = first; k < last; k++) {
+    const r = rows[k]!;
+    const y = THEME.padY + k * LH - v.scrollY;
+    rowBackground(s, r.kind, 0, y, 2 * g + 2 * cw);
+    ctx.fillStyle = THEME.dim;
+    if (r.before !== null) ctx.fillText(String(r.before), g - cw, y + LH / 2);
+    if (r.after !== null) ctx.fillText(String(r.after), 2 * g - cw, y + LH / 2);
+    ctx.fillStyle = r.kind === "del" ? THEME.pink : r.kind === "ins" ? THEME.mint : THEME.dim;
+    ctx.fillText(r.kind === "del" ? "-" : r.kind === "ins" ? "+" : "", 2 * g + cw, y + LH / 2);
+  }
+  ctx.textAlign = "left";
+}
+
+export function drawSplit(s: Surface, rows: SplitRow[], v: ClassicView): void {
+  const { ctx, charWidth: cw } = s;
+  const LH = THEME.lineHeight;
+  const tok = getTokenizer(v.language);
+  const maxLine = rows.reduce((m, r) => Math.max(m, r.left?.line ?? 0, r.right?.line ?? 0), 1);
+  const g = gutterWidth(s, maxLine);
+  const half = Math.floor(s.width / 2);
+  const first = Math.max(0, Math.floor((v.scrollY - THEME.padY) / LH));
+  const last = Math.min(rows.length, Math.ceil((v.scrollY - THEME.padY + s.height) / LH));
+  ctx.globalAlpha = 1;
+  for (const [side, x0] of [["left", 0], ["right", half]] as const) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, 0, half, s.height);
+    ctx.clip();
+    for (let k = first; k < last; k++) {
+      const c = rows[k]![side];
+      const y = THEME.padY + k * LH - v.scrollY;
+      if (!c) {
+        ctx.fillStyle = rgba(THEME.bg, 0.5);
+        ctx.fillRect(x0, y, half, LH);
+        continue;
+      }
+      rowBackground(s, c.kind, x0, y, half);
+      ctx.textAlign = "right";
+      ctx.fillStyle = THEME.dim;
+      ctx.fillText(String(c.line), x0 + g - cw, y + LH / 2);
+      ctx.textAlign = "left";
+      drawCode(s, tok, v.tabSize, c.text, x0 + g + THEME.padX - v.scrollX, y + LH / 2);
+    }
+    ctx.restore();
+  }
+  ctx.fillStyle = THEME.line;
+  ctx.fillRect(half - 1, 0, 1, s.height);
+}

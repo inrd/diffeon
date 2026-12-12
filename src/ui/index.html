@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>diffeon</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<aside id="sidebar" aria-label="Changed files">
+  <header>
+    <h1>diffeon</h1>
+    <p id="source" class="dim">connecting…</p>
+    <p id="totals" class="dim"></p>
+  </header>
+  <nav><ul id="files"></ul></nav>
+  <footer class="keys">
+    <span><kbd>j</kbd>/<kbd>k</kbd> next/prev region</span>
+    <span><kbd>Space</kbd> play</span>
+    <span><kbd>←</kbd>/<kbd>→</kbd> scrub</span>
+    <span><kbd>c</kbd> morph/classic</span>
+    <span><kbd>s</kbd> unified/split</span>
+  </footer>
+</aside>
+<main>
+  <div class="bar">
+    <div class="where">
+      <span id="path" class="path"></span>
+      <span id="hunk" class="hunk dim"></span>
+    </div>
+    <div class="tabs" role="group" aria-label="View">
+      <button id="vMorph" aria-pressed="true">Morph</button>
+      <button id="vClassic" aria-pressed="false">Classic</button>
+    </div>
+    <div class="tabs" role="group" aria-label="Classic layout" id="layoutTabs">
+      <button id="lUnified" aria-pressed="true">Unified</button>
+      <button id="lSplit" aria-pressed="false">Split</button>
+    </div>
+    <div class="nav">
+      <button id="prev" class="ghost" title="Previous region (k)" aria-label="Previous region">↑</button>
+      <span id="pos" class="dim"></span>
+      <button id="next" class="ghost" title="Next region (j)" aria-label="Next region">↓</button>
+    </div>
+  </div>
+  <div class="bar player" id="player">
+    <button class="btn" id="play">▶ Play</button>
+    <label class="scrub"><span>before</span><input id="t" type="range" min="0" max="1000" value="0" aria-label="Timeline from before to after"><span>after</span></label>
+  </div>
+  <p id="note" class="note" hidden></p>
+  <div id="stage" class="stage" tabindex="-1">
+    <canvas id="canvas"></canvas>
+    <div id="sizer"></div>
+    <div id="empty" class="empty" hidden></div>
+  </div>
+</main>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>
