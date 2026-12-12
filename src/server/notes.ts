@@ -1,3 +1,4 @@
+import { opAt, type Carry } from "../engine/anchors.ts";
 import type { Side } from "../types/comments.ts";
 import { NOTE_ID, NOTE_LIMITS, type FocusRequest, type Note, type TourStep } from "../types/notes.ts";
 import type { FileOps, LineRange, Op } from "../types/ops.ts";
@@ -122,6 +123,39 @@ export function parseNote(raw: unknown, files: readonly FileOps[], at: string, t
     ...(typeof raw.author === "string" && raw.author.trim() ? { author: raw.author } : {}),
     origin,
   };
+}
+
+/**
+ * Carries notes and the tour to a new version of the changeset (watch mode). Each note keeps its
+ * file and side, and its lines follow their text (engine/anchors.ts). Its `op` is resolved again
+ * from the new lines, since op ids are positional; it is dropped when no single changed op covers
+ * them. A note whose lines are gone is kept, marked `outdated`, at its last place and without op;
+ * it stays outdated. Tour op stops are carried the same way and dropped when their lines are gone
+ * or no longer changed; tour note stops stay (the UI skips outdated notes).
+ */
+export function carryNotes(state: NotesState, carry: Carry, files: readonly FileOps[]): NotesState {
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const notes = state.notes.map((n): Note => {
+    if (n.outdated) return n;
+    const lines = carry(n.file, n.side, n.lines);
+    const { op: _op, ...rest } = n;
+    if (!lines) return { ...rest, outdated: true };
+    const f = byPath.get(n.file);
+    const op = n.op !== undefined && f ? opAt(f, n.side, lines) : undefined;
+    return { ...rest, lines, ...(op ? { op } : {}) };
+  });
+  const tour: TourStep[] = [];
+  for (const s of state.tour) {
+    if (s.kind === "note") {
+      tour.push(s);
+      continue;
+    }
+    const lines = carry(s.file, s.side, s.lines);
+    const f = byPath.get(s.file);
+    const op = lines && f ? opAt(f, s.side, lines) : undefined;
+    if (lines && op) tour.push({ ...s, op, lines });
+  }
+  return { notes, tour };
 }
 
 export type ResolvedFocus = Required<Pick<FocusRequest, "file" | "side">> & Pick<FocusRequest, "line">;

@@ -19,6 +19,12 @@ export function parseReviewDraft(raw: unknown, files: readonly FileOps[]): Revie
   for (const [i, c] of comments.entries()) {
     const at = `comments[${i}]`;
     if (!isObject(c)) return `${at} must be an object`;
+    if (c.outdated !== undefined) {
+      const o = outdated(c, at);
+      if (typeof o === "string") return o;
+      out.push(o);
+      continue;
+    }
     const f = typeof c.file === "string" ? byPath.get(c.file) : undefined;
     if (!f) return `${at}.file is not a file of this changeset`;
     if (c.side !== "before" && c.side !== "after") return `${at}.side must be before or after`;
@@ -35,6 +41,22 @@ export function parseReviewDraft(raw: unknown, files: readonly FileOps[]): Revie
     out.push(comment);
   }
   return { verdict: verdict as Verdict, summary, comments: out };
+}
+
+/**
+ * A comment whose lines left the changeset while watch mode updated it (ReviewComment.outdated):
+ * its anchor is where it was in an earlier version, so only its shape is checked.
+ */
+function outdated(c: Record<string, unknown>, at: string): ReviewComment | string {
+  if (c.outdated !== true) return `${at}.outdated must be true when present`;
+  if (typeof c.file !== "string" || c.file === "" || c.file.length > 4096) return `${at}.file must be a path`;
+  if (c.side !== "before" && c.side !== "after") return `${at}.side must be before or after`;
+  const lines = c.lines;
+  if (!isObject(lines) || !isLine(lines.start) || !isLine(lines.end) || lines.start > lines.end) return `${at}.lines must be a line range`;
+  if (c.op !== undefined) return `${at}.op is not allowed on an outdated comment`;
+  if (typeof c.body !== "string" || c.body.trim() === "") return `${at}.body must be a non-empty string`;
+  if (c.body.length > REVIEW_LIMITS.text) return `${at}.body is too long`;
+  return { file: c.file, side: c.side, lines: { start: lines.start, end: lines.end }, body: c.body, outdated: true };
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

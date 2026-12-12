@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { GitError, readChangeset } from "../../git/changeset.ts";
+import { GitError, readChangeset, type ChangeSpec, type Changeset } from "../../git/changeset.ts";
+import { watchRepo, type RepoWatcher } from "../../git/watch.ts";
 import { parseNotesDocument, type NotesState } from "../../server/notes.ts";
 import { startServer, type ReviewServer } from "../../server/server.ts";
 import { clearPendingReview, newSessionId, pruneStaleReviews, removeSession, savePendingReview, writeSession } from "../../server/sessions.ts";
@@ -12,7 +13,7 @@ import { ExitCode } from "../exit-codes.ts";
 import { fail, log, printJson } from "../io.ts";
 import { opsOf, specFromArgs } from "./ops.ts";
 
-export const REVIEW_HELP = `usage: diffeon [<rev> | <rev>..<rev> | <rev>...<rev> | <rev> <rev> | --staged | --worktree] [--no-open] [--port <n>] [--notes <file.json>] [-- <path>...]`;
+export const REVIEW_HELP = `usage: diffeon [<rev> | <rev>..<rev> | <rev>...<rev> | <rev> <rev> | --staged | --worktree] [--watch] [--no-open] [--port <n>] [--notes <file.json>] [-- <path>...]`;
 
 export interface ReviewOptions {
   /** Resolves when the session should end. Defaults to SIGINT / SIGTERM. */
@@ -27,7 +28,7 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
   let args: ParsedArgs;
   let port = 0;
   try {
-    args = parseArgs(argv, { flags: ["json", "staged", "worktree", "no-open"], options: ["port", "notes"] });
+    args = parseArgs(argv, { flags: ["json", "staged", "worktree", "no-open", "watch"], options: ["port", "notes"] });
     const p = args.options.get("port");
     if (p !== undefined) {
       port = Number(p);
@@ -43,18 +44,18 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
 
   let message: ChangesetMessage;
   const session = newSessionId();
+  const watching = args.flags.has("watch");
   let root: string;
+  let spec: ChangeSpec;
+  let lastKey: string;
   try {
-    const cs = readChangeset(cwd, specFromArgs(args.positionals, args.flags), args.rest);
-    const doc = opsOf(cs);
+    spec = specFromArgs(args.positionals, args.flags);
+    if (watching && spec.kind === "revs" && spec.after !== null)
+      throw new UsageError("--watch needs the after side to be the working tree or the index; a range of two revisions never changes");
+    const cs = readChangeset(cwd, spec, args.rest);
     root = cs.root;
-    message = {
-      version: FORMAT_VERSION,
-      type: "changeset",
-      session,
-      source: doc.source,
-      files: doc.files.map((ops, i) => ({ ops, before: cs.files[i]!.before, after: cs.files[i]!.after })),
-    };
+    lastKey = changesetKey(cs);
+    message = changesetMessage(session, cs, watching);
   } catch (e) {
     if (e instanceof UsageError) {
       fail("usage", `${e.message}\n${REVIEW_HELP}`, true);
@@ -97,6 +98,39 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
     return ExitCode.Server;
   }
 
+  let watcher: RepoWatcher | null = null;
+  let ended = false;
+  if (watching) {
+    let retries = 0;
+    const recompute = () => {
+      if (ended) return;
+      let cs: Changeset;
+      try {
+        cs = readChangeset(root, spec, args.rest);
+      } catch (e) {
+        // Usually a race (a file deleted while it was read, git busy mid-commit): try again shortly.
+        log(`watch: could not read the changeset (${e instanceof Error ? e.message : String(e)})`);
+        if (retries++ < 3) setTimeout(recompute, 500);
+        return;
+      }
+      retries = 0;
+      const key = changesetKey(cs);
+      if (key === lastKey) return;
+      lastKey = key;
+      const next = changesetMessage(session, cs, true);
+      server.update(next);
+      log(`watch: updated, ${next.files.length} file(s)`);
+    };
+    try {
+      watcher = watchRepo({ root, staged: spec.kind === "staged", onChange: recompute, log });
+      log(`watching ${root} for changes`);
+    } catch (e) {
+      await server.stop();
+      fail("server", `could not watch the repository: ${e instanceof Error ? e.message : String(e)}`, true);
+      return ExitCode.Server;
+    }
+  }
+
   writeSession({
     version: FORMAT_VERSION,
     session,
@@ -114,10 +148,32 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
   if (!args.flags.has("no-open")) openBrowser(server.url);
 
   await (opts.until ?? interrupted());
+  ended = true;
+  watcher?.close();
   await server.stop();
   removeSession(session);
   log("session closed");
   return ExitCode.Ok;
+}
+
+function changesetMessage(session: string, cs: Changeset, watching: boolean): ChangesetMessage {
+  const doc = opsOf(cs);
+  return {
+    version: FORMAT_VERSION,
+    type: "changeset",
+    session,
+    source: doc.source,
+    files: doc.files.map((ops, i) => ({ ops, before: cs.files[i]!.before, after: cs.files[i]!.after })),
+    ...(watching ? { watching: true } : {}),
+  };
+}
+
+/** Identifies a changeset's content, so watch mode only pushes real changes. */
+function changesetKey(cs: Changeset): string {
+  const h = new Bun.CryptoHasher("sha256");
+  h.update(JSON.stringify(cs.source));
+  for (const f of cs.files) h.update(JSON.stringify([f.path, f.oldPath ?? null, f.status, f.before, f.after]));
+  return h.digest("hex");
 }
 
 /** Reads and checks a `--notes` sidecar against the changeset. */

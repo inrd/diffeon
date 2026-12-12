@@ -1,10 +1,11 @@
 import type { Server, ServerWebSocket } from "bun";
+import { carrier } from "../engine/anchors.ts";
 import page from "../ui/index.html";
 import type { ReviewDocument } from "../types/comments.ts";
 import { NOTE_LIMITS, type FocusResult, type NoteResult } from "../types/notes.ts";
 import type { ChangesetMessage, ClosedUnsent, FocusMessage, NotesMessage, ServerMessage } from "../types/session.ts";
 import { FORMAT_VERSION } from "../types/version.ts";
-import { parseFocus, parseNote, type NotesState } from "./notes.ts";
+import { carryNotes, parseFocus, parseNote, type NotesState } from "./notes.ts";
 import { parseReviewDraft } from "./review.ts";
 
 export interface ServerOptions {
@@ -26,6 +27,12 @@ export interface ReviewServer {
   url: string;
   port: number;
   session: string;
+  /**
+   * Replaces the changeset (watch mode): open tabs get the new changeset, then the notes and tour
+   * carried over to it (carryNotes). A stored `focus` that no longer fits is forgotten. A review
+   * already sent is not touched.
+   */
+  update(message: ChangesetMessage): void;
   /** Ends the session: blocked `wait` calls are told it closed unsent, then the server stops. */
   stop(): Promise<void>;
 }
@@ -52,7 +59,8 @@ const MAX_BODY = 256 * 1024;
  */
 export function startServer(opts: ServerOptions): ReviewServer {
   const hostname = opts.hostname ?? "127.0.0.1";
-  const payload = JSON.stringify(opts.message);
+  let message = opts.message;
+  let payload = JSON.stringify(message);
   let port = 0;
   const allowedHost = (host: string | null) => host === `127.0.0.1:${port}` || host === `localhost:${port}` || host === `[::1]:${port}`;
 
@@ -61,8 +69,8 @@ export function startServer(opts: ServerOptions): ReviewServer {
   /** Blocked `wait` calls; each gets the next review, or null when the session ends. */
   const waiters = new Set<(r: ReviewDocument | null) => void>();
   let stopping = false;
-  const files = opts.message.files.map((f) => f.ops);
-  const notes = { notes: [...(opts.notes?.notes ?? [])], tour: [...(opts.notes?.tour ?? [])] };
+  let files = message.files.map((f) => f.ops);
+  let notes: NotesState = { notes: [...(opts.notes?.notes ?? [])], tour: [...(opts.notes?.tour ?? [])] };
   const noteIds = new Set(notes.notes.map((n) => n.id));
   /** The last `focus` request, replayed to tabs that open later. */
   let focus: FocusMessage | null = null;
@@ -130,12 +138,12 @@ export function startServer(opts: ServerOptions): ReviewServer {
     const m = msg as { version?: unknown; type?: unknown; review?: unknown };
     if (m.version !== FORMAT_VERSION || m.type !== "review")
       return send(ws, { version: FORMAT_VERSION, type: "rejected", reason: "expected a version 1 review message" });
-    const draft = parseReviewDraft(m.review, opts.message.files.map((f) => f.ops));
+    const draft = parseReviewDraft(m.review, files);
     if (typeof draft === "string") return send(ws, { version: FORMAT_VERSION, type: "rejected", reason: draft });
     const doc: ReviewDocument = {
       version: FORMAT_VERSION,
       session: opts.session,
-      source: opts.message.source,
+      source: message.source,
       sentAt: new Date().toISOString(),
       ...draft,
     };
@@ -211,6 +219,19 @@ export function startServer(opts: ServerOptions): ReviewServer {
     url: `http://127.0.0.1:${port}/?session=${opts.session}`,
     port,
     session: opts.session,
+    update(next: ChangesetMessage) {
+      const prev = message.files.map((f) => ({ path: f.ops.path, before: f.before, after: f.after }));
+      message = next;
+      payload = JSON.stringify(next);
+      files = next.files.map((f) => f.ops);
+      notes = carryNotes(notes, carrier(prev, next.files.map((f) => ({ path: f.ops.path, before: f.before, after: f.after }))), files);
+      if (focus) {
+        const f = parseFocus({ file: focus.file, side: focus.side, ...(focus.line !== undefined ? { line: focus.line } : {}) }, files);
+        focus = typeof f === "string" ? null : { version: FORMAT_VERSION, type: "focus", ...f };
+      }
+      server.publish(UI_TOPIC, payload);
+      server.publish(UI_TOPIC, JSON.stringify(notesMessage()));
+    },
     async stop() {
       stopping = true;
       for (const w of waiters) w(null);

@@ -1,3 +1,4 @@
+import { opAt, type Carry } from "../engine/anchors.ts";
 import type { SplitRow, UnifiedRow } from "../render/classic.ts";
 import type { Region } from "../timeline/index.ts";
 import type { ReviewComment, Side } from "../types/comments.ts";
@@ -18,6 +19,8 @@ export interface Selection {
   file: string;
   side: Side;
   lines: LineRange;
+  /** Watch mode changed these lines while the comment box was open. */
+  outdated?: boolean;
 }
 
 /**
@@ -59,26 +62,9 @@ export function regionSelection(file: string, r: Region): Selection | null {
   return null;
 }
 
-/**
- * The changed op a selection is about: the smallest changed op whose range on that side overlaps
- * the selection, when exactly one smallest one does. Unchanged lines have no op.
- */
+/** The changed op a selection is about (see opAt). */
 export function opFor(ops: FileOps, sel: Selection): string | undefined {
-  let best: { id: string; size: number } | undefined;
-  let tie = false;
-  for (const o of ops.ops) {
-    if (o.kind === "same" || o.kind === "rename") continue;
-    const r = o[sel.side];
-    if (!r || r.end < sel.lines.start || r.start > sel.lines.end) continue;
-    const size = r.end - r.start;
-    if (!best || size < best.size) {
-      best = { id: o.id, size };
-      tie = false;
-    } else if (size === best.size) {
-      tie = true;
-    }
-  }
-  return best && !tie ? best.id : undefined;
+  return opAt(ops, sel.side, sel.lines);
 }
 
 export function lineLabel(c: { side: Side; lines: LineRange }): string {
@@ -96,4 +82,39 @@ export function sortComments(comments: ReviewComment[], fileOrder: readonly stri
       a.lines.start - b.lines.start ||
       a.lines.end - b.lines.end,
   );
+}
+
+/**
+ * Carries the draft's comments to a new version of the changeset (watch mode), by the rule of
+ * engine/anchors.ts: lines follow their text and the op is resolved again from them. A comment
+ * whose lines are gone stays in the draft, marked outdated, at its last place and without op; it
+ * is sent like that, so the agent still gets it.
+ */
+export function carryComments(comments: readonly ReviewComment[], carry: Carry, files: readonly FileOps[]): ReviewComment[] {
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  return comments.map((c) => {
+    if (c.outdated) return c;
+    const lines = carry(c.file, c.side, c.lines);
+    const f = byPath.get(c.file);
+    const { op: _op, ...rest } = c;
+    if (!lines || !f) return { ...rest, outdated: true };
+    const op = opAt(f, c.side, lines);
+    return { ...rest, lines, ...(op ? { op } : {}) };
+  });
+}
+
+/**
+ * A draft restored after a reload may be from an earlier version of a watched changeset, with no
+ * texts left to carry it by: comments whose file or lines are no longer there are marked outdated;
+ * the others are kept as they are.
+ */
+export function checkComments(comments: readonly ReviewComment[], files: readonly FileOps[]): ReviewComment[] {
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  return comments.map((c) => {
+    if (c.outdated) return c;
+    const f = byPath.get(c.file);
+    if (f && c.lines.end <= f[c.side].lines && (c.op === undefined || f.ops.some((o) => o.id === c.op))) return c;
+    const { op: _op, ...rest } = c;
+    return { ...rest, outdated: true };
+  });
 }

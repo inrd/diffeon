@@ -1,6 +1,7 @@
 import { splitText } from "../engine/index.ts";
 import { splitRows, unifiedRows, type SplitRow, type UnifiedRow } from "../render/classic.ts";
 import { classicReason, findRegions, planMorph, prefersClassic, REGIONS, slicePlan, wholeFileRegion, type MorphPlan, type Region } from "../timeline/index.ts";
+import type { Carry } from "../engine/anchors.ts";
 import type { ReviewFile } from "../types/session.ts";
 
 export type View = "morph" | "classic";
@@ -108,4 +109,16 @@ export function hunkLabel(r: Region): string {
     return n === 0 ? `${w.start - 1},0` : `${w.start},${n}`;
   };
   return `@@ -${side(r.before)} +${side(r.after)} @@`;
+}
+
+/**
+ * Where region `r` of a file went in the file's new version (watch mode): the region of `next` that
+ * holds the lines of `r` once carried (after side, or before side for a region with nothing left
+ * after), or -1 when none does.
+ */
+export function carryRegion(path: string, r: Region, next: readonly Region[], carry: Carry): number {
+  const side = r.after.end >= r.after.start ? "after" : "before";
+  const lines = r[side].end >= r[side].start ? carry(path, side, r[side]) : null;
+  if (!lines) return -1;
+  return next.findIndex((n) => n[side].end >= n[side].start && n[side].start <= lines.end && n[side].end >= lines.start);
 }

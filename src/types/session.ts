@@ -47,6 +47,11 @@ export interface ChangesetMessage {
   session: string;
   source: { before: string; after: string };
   files: ReviewFile[];
+  /**
+   * True when the session runs with `--watch`: the server sends a new changeset message whenever
+   * the changeset changes, followed by the notes carried over to it. Added in milestone 5.
+   */
+  watching?: boolean;
 }
 
 /** The review was accepted; it goes to the waiting agent, or to the next `diffeon wait`. */

@@ -7,8 +7,9 @@ import type { ReviewComment, ReviewDraft, Side, Verdict } from "../types/comment
 import type { Note, TourStep } from "../types/notes.ts";
 import type { OpKind } from "../types/ops.ts";
 import type { ChangesetMessage, FocusMessage, NotesMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
-import { lineLabel, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
-import { FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
+import { carrier } from "../engine/anchors.ts";
+import { carryComments, checkComments, lineLabel, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
+import { carryRegion, FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
 import {
   firstRow,
   inlineMarkdown,
@@ -73,6 +74,10 @@ const state = {
   /** Note just added live; highlighted for a moment in the sidebar. */
   fresh: null as string | null,
   collapsed: new Set<string>(),
+  /** A changeset has been shown; later changeset messages are watch-mode updates. */
+  loaded: false,
+  watching: false,
+  updatedAt: null as Date | null,
 };
 
 interface Anchor {
@@ -96,7 +101,7 @@ function connect(): void {
     if (msg.version !== 1) return status(`unsupported message version ${String(msg.version)}`);
     switch (msg.type) {
       case "changeset":
-        return load(msg);
+        return state.loaded ? update(msg) : load(msg);
       case "waiting":
         return setWaiting(msg.agents);
       case "notes":
@@ -124,9 +129,24 @@ function status(text: string): void {
 }
 
 function load(msg: ChangesetMessage): void {
+  state.loaded = true;
+  state.watching = msg.watching === true;
   state.files = msg.files.map((f) => new FileModel(f));
   state.stops = stops(state.files);
-  $("source").textContent = `${msg.source.before} → ${msg.source.after}`;
+  renderHeader(msg);
+  restoreDraft();
+  // Opening the page is not browsing: the tour starts before its first stop.
+  go(0, true, false);
+}
+
+function renderHeader(msg: ChangesetMessage): void {
+  const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const src = $("source");
+  src.textContent = `${msg.source.before} → ${msg.source.after}`;
+  if (state.watching) {
+    src.append(h("span", { className: "live", textContent: state.updatedAt ? ` · updated ${time(state.updatedAt)}` : " · watching" }));
+    src.title = "Updates live as files change (--watch)";
+  }
   let del = 0;
   let ins = 0;
   for (const f of msg.files) {
@@ -134,9 +154,85 @@ function load(msg: ChangesetMessage): void {
     ins += f.ops.summary.changedLines.inserted;
   }
   $("totals").textContent = `${msg.files.length} file${msg.files.length === 1 ? "" : "s"} · ${state.stops.filter((s) => s.region >= 0).length} regions · −${del} +${ins} lines really changed`;
-  restoreDraft();
-  // Opening the page is not browsing: the tour starts before its first stop.
-  go(0, true, false);
+}
+
+/**
+ * A new version of the changeset (watch mode). What the human was doing carries over:
+ * - the current file and region, when the region's lines are still part of a region (else the
+ *   file's nearest region, else the stop at the same position); playback position, playing state
+ *   and scroll are kept while the region is the same one;
+ * - morph/classic choices of regions that still exist;
+ * - the draft's comments and the open comment box, whose lines follow their text (carryComments);
+ *   comments whose lines are gone stay in the draft, marked outdated;
+ * - the focus/tour highlight, when its lines still exist.
+ * Notes are carried by the server, which sends them right after this message.
+ */
+function update(msg: ChangesetMessage): void {
+  const prev = state.files;
+  const was = current();
+  const carry = carrier(
+    prev.map((f) => ({ path: f.file.ops.path, before: f.file.before, after: f.file.after })),
+    msg.files.map((f) => ({ path: f.ops.path, before: f.before, after: f.after })),
+  );
+  state.files = msg.files.map((f) => new FileModel(f));
+  state.stops = stops(state.files);
+  const byPath = new Map(state.files.map((f, i) => [f.file.ops.path, i]));
+
+  for (const old of prev) {
+    const fi = byPath.get(old.file.ops.path);
+    if (fi === undefined) continue;
+    const nf = state.files[fi]!;
+    for (const [k, v] of old.override) {
+      const nk = carryRegion(old.file.ops.path, old.regions[k]!, nf.regions, carry);
+      if (nk >= 0 && v !== nf.defaultView(nk)) nf.override.set(nk, v);
+    }
+  }
+
+  // Where to stand now.
+  let at = -1;
+  let same = false;
+  if (was) {
+    const path = was.file.file.ops.path;
+    const fi = byPath.get(path);
+    if (fi !== undefined) {
+      const nf = state.files[fi]!;
+      const nk = was.region === null ? -1 : carryRegion(path, was.file.regions[was.region]!, nf.regions, carry);
+      same = nk >= 0 || (was.region === null && nf.regions.length === 0);
+      at = state.stops.findIndex((s) => s.file === fi && (nk < 0 || s.region === nk));
+      if (!same && was.region !== null && nf.regions.length) {
+        const r = was.file.regions[was.region]!;
+        const k = regionFor(nf.regions, "after", r.after.end >= r.after.start ? r.after : { start: r.after.start, end: r.after.start });
+        if (k >= 0) at = state.stops.findIndex((s) => s.file === fi && s.region === k);
+      }
+    }
+    if (at < 0) at = Math.min(state.at, state.stops.length - 1);
+  }
+
+  const files = state.files.map((m) => m.file.ops);
+  state.comments = sortComments(carryComments(state.comments, carry, files), fileOrder());
+  if (state.selection && !state.selection.outdated) {
+    const lines = carry(state.selection.file, state.selection.side, state.selection.lines);
+    state.selection = lines ? { ...state.selection, lines } : { ...state.selection, outdated: true };
+    composerLabel();
+  }
+  if (state.mark) {
+    const lines = carry(state.mark.file, state.mark.side, state.mark.lines);
+    state.mark = lines ? { ...state.mark, lines } : null;
+  }
+  saveDraft();
+
+  state.updatedAt = new Date();
+  renderHeader(msg);
+  if (same) {
+    state.at = Math.max(0, at);
+    // Keep t and playback; frames are a pure function of t, so a running tick just draws the new plan.
+    renderAll();
+  } else {
+    const mark = state.mark;
+    go(Math.max(0, at), false, false);
+    state.mark = mark;
+    renderAll();
+  }
 }
 
 // ---- navigation ----
@@ -426,8 +522,8 @@ function drawMarks(path: string, rows: number, split: boolean): void {
   const last = Math.min(rows, Math.ceil((stage.scrollTop - THEME.padY + surface.height) / LH));
   const half = Math.floor(surface.width / 2);
   const sel = state.selection?.file === path ? state.selection : null;
-  const mine = state.comments.filter((c) => c.file === path);
-  const notes = state.notes.filter((n) => n.file === path);
+  const mine = state.comments.filter((c) => c.file === path && !c.outdated);
+  const notes = state.notes.filter((n) => n.file === path && !n.outdated);
   const mark = state.mark?.file === path ? state.mark : null;
   ctx.globalAlpha = 1;
   for (let row = first; row < last; row++) {
@@ -481,11 +577,21 @@ function pickAt(e: MouseEvent): LinePick | null {
 function openComposer(sel: Selection): void {
   state.selection = sel;
   $("composer").hidden = false;
+  composerLabel();
+  $<HTMLTextAreaElement>("composerBody").focus();
+  draw();
+}
+
+function composerLabel(): void {
+  const sel = state.selection;
+  if (!sel) return;
+  if (sel.outdated) {
+    $("composerTarget").textContent = `${sel.file} · ${lineLabel(sel)} · these lines changed; the comment will be marked outdated`;
+    return;
+  }
   const f = state.files.find((m) => m.file.ops.path === sel.file);
   const op = f ? opFor(f.file.ops, sel) : undefined;
   $("composerTarget").textContent = `${sel.file} · ${lineLabel(sel)}${op ? ` · ${op}` : ""}`;
-  $<HTMLTextAreaElement>("composerBody").focus();
-  draw();
 }
 
 function closeComposer(): void {
@@ -502,8 +608,9 @@ function addComment(): void {
   if (!sel || body.trim() === "") return;
   const f = state.files.find((m) => m.file.ops.path === sel.file);
   const c: ReviewComment = { file: sel.file, side: sel.side, lines: sel.lines, body };
-  const op = f ? opFor(f.file.ops, sel) : undefined;
+  const op = f && !sel.outdated ? opFor(f.file.ops, sel) : undefined;
   if (op) c.op = op;
+  if (sel.outdated) c.outdated = true;
   state.comments = sortComments([...state.comments, c], state.files.map((m) => m.file.ops.path));
   closeComposer();
   saveDraft();
@@ -519,6 +626,7 @@ function commentOnRegion(): void {
 
 /** Jumps to the region that shows a comment's lines. */
 function showComment(c: ReviewComment): void {
+  if (c.outdated) return;
   const fi = state.files.findIndex((m) => m.file.ops.path === c.file);
   if (fi < 0) return;
   const regions = state.files[fi]!.regions;
@@ -539,7 +647,9 @@ function renderReview(): void {
   const list = $("comments");
   list.replaceChildren();
   state.comments.forEach((c, i) => {
-    const jump = h("button", { textContent: `${c.file} · ${lineLabel(c)}`, title: "Show these lines", onclick: () => showComment(c) });
+    const jump = c.outdated
+      ? h("span", { className: "outdated", textContent: `${c.file} · ${lineLabel(c)} · outdated`, title: "These lines changed since the comment was written; it is sent marked outdated" })
+      : h("button", { textContent: `${c.file} · ${lineLabel(c)}`, title: "Show these lines", onclick: () => showComment(c) });
     const del = h("button", {
       className: "del",
       textContent: "✕",
@@ -556,7 +666,8 @@ function renderReview(): void {
   });
   $("count").textContent = state.comments.length ? `· ${state.comments.length}` : "";
   $("noComments").hidden = state.comments.length > 0;
-  $<HTMLButtonElement>("send").disabled = !state.connected || state.files.length === 0;
+  // An empty changeset (watch mode: everything reverted) can still have comments to send.
+  $<HTMLButtonElement>("send").disabled = !state.connected || (state.files.length === 0 && state.comments.length === 0);
 }
 
 function setWaiting(agents: number): void {
@@ -605,8 +716,7 @@ function restoreDraft(): void {
     const raw = sessionStorage.getItem(draftKey());
     if (!raw) return;
     const d = JSON.parse(raw) as ReviewDraft;
-    const paths = new Set(state.files.map((m) => m.file.ops.path));
-    state.comments = d.comments.filter((c) => paths.has(c.file));
+    state.comments = checkComments(d.comments, state.files.map((m) => m.file.ops));
     $<HTMLTextAreaElement>("summary").value = d.summary;
     setVerdict(d.verdict);
   } catch {
@@ -622,6 +732,8 @@ function setNotes(msg: NotesMessage): void {
   state.notes = msg.notes;
   state.tour = msg.tour;
   state.notesRev++;
+  state.tourAt = Math.min(state.tourAt, tourStops(state.notes, state.tour, fileOrder()).length - 1);
+  if (state.activeNote && state.notes.find((n) => n.id === state.activeNote)?.outdated) state.activeNote = null;
   if (msg.added) {
     state.fresh = msg.added;
     const id = msg.added;
@@ -698,7 +810,7 @@ function renderNotes(): void {
   $<HTMLButtonElement>("tourPrev").disabled = state.tourAt <= 0;
   $<HTMLButtonElement>("tourNext").disabled = state.tourAt >= stops.length - 1;
   // The numbered list is exactly what n / p step through; notes the tour skips come after it.
-  const { stops: entries, others } = sidebarLists(state.notes, state.tour, fileOrder());
+  const { stops: entries, others, outdated } = sidebarLists(state.notes, state.tour, fileOrder());
   const item = (opts: { num: string | null; title: Node; meta: string; current: boolean; fresh: boolean; onclick: () => void }) => {
     const cls = ["note-item", opts.current ? "current" : "", opts.fresh ? "fresh" : ""].filter(Boolean).join(" ");
     const btn = h("button", { onclick: opts.onclick });
@@ -717,6 +829,17 @@ function renderNotes(): void {
         return item({ num: String(e.at + 1), title: markdown(h("span", { className: "title" }), noteTitle(e.note)), meta: noteMeta(e.note), current, fresh: e.note.id === state.fresh, onclick: () => tourGo(e.at) });
       const s = e.step as Extract<TourStep, { kind: "op" }>;
       return item({ num: String(e.at + 1), title: h("span", { className: "title", textContent: opLabel(s) }), meta: `${s.file} · ${rangeLabel(s.side, s.lines)}`, current, fresh: false, onclick: () => tourGo(e.at) });
+    }),
+  );
+  $("outdatedTitle").hidden = outdated.length === 0;
+  $("outdatedNotes").replaceChildren(
+    ...outdated.map((n) => {
+      const li = item({ num: null, title: markdown(h("span", { className: "title" }), noteTitle(n)), meta: `${noteMeta(n)} · outdated`, current: false, fresh: false, onclick: () => {} });
+      li.classList.add("outdated");
+      li.querySelector("button")!.disabled = true;
+      li.title = "The code this note was about changed; it is kept here";
+      li.append(markdown(h("div", { className: "card-body" }), n.body));
+      return li;
     }),
   );
   $("othersTitle").hidden = others.length === 0;
@@ -747,7 +870,7 @@ let cardsBottom = 0;
 function renderCards(path: string): void {
   const layer = $("cards");
   layer.style.transform = `translateY(${-stage.scrollTop}px)`;
-  const notes = rowLines ? state.notes.filter((n) => n.file === path) : [];
+  const notes = rowLines ? state.notes.filter((n) => n.file === path && !n.outdated) : [];
   const placed = notes.map((n) => ({ n, row: firstRow(rowLines!, n.side, n.lines) })).filter((p) => p.row >= 0).sort((a, b) => a.row - b.row);
   const key = JSON.stringify([placed.map((p) => [p.n.id, p.row]), state.notesRev, state.activeNote, [...state.collapsed], layer.clientWidth]);
   if (key === cardsKey) return;

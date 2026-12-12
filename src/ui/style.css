@@ -135,3 +135,9 @@ textarea {
 .card-head .dim { font: 11px var(--mono); }
 .card-body { padding: 0 10px 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 @keyframes card-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Watch mode */
+#source .live { color: var(--mint); }
+.comment .at .outdated { color: var(--dim); text-decoration: line-through; text-decoration-color: var(--pink); }
+.note-item.outdated button { opacity: .6; cursor: default; }
+.note-item.outdated .card-body { font-size: 12px; color: var(--dim); padding: 0 10px 6px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -6,6 +6,8 @@ import { splitText } from "./text.ts";
 import { getTokenizer, languageFromPath } from "./tokenize/index.ts";
 
 export { splitText } from "./text.ts";
+export { carrier, lineMap, opAt, remapRange } from "./anchors.ts";
+export type { Carry, VersionedFile } from "./anchors.ts";
 export { getTokenizer, languageFromPath, makeLexer, registerTokenizer } from "./tokenize/index.ts";
 export type { Token, TokenKind, Tokenizer } from "./tokenize/index.ts";
 

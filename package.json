@@ -8,7 +8,8 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "build": "bun build src/cli/main.ts --compile --outfile dist/diffeon"
+    "build": "bun build src/cli/main.ts --compile --minify --sourcemap --outfile dist/diffeon",
+    "smoke": "bun scripts/smoke-binary.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

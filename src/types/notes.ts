@@ -57,6 +57,12 @@ export interface Note {
   author?: string;
   /** Where it came from: the `--notes` sidecar or `diffeon note`. */
   origin: "sidecar" | "live";
+  /**
+   * Set when watch mode updated the changeset and the note's lines no longer exist (see
+   * ReviewComment.outdated). `file`, `side` and `lines` say where it was; `op` is absent. The UI
+   * lists it apart and the tour skips it. Added in milestone 5.
+   */
+  outdated?: true;
 }
 
 /** A resolved tour stop. */

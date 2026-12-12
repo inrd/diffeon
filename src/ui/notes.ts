@@ -71,8 +71,10 @@ export function regionFor(regions: readonly Region[], side: Side, lines: LineRan
  * (file order, then before side first, then line).
  */
 export function tourStops(notes: readonly Note[], tour: readonly TourStep[], fileOrder: readonly string[]): TourStep[] {
-  if (tour.length) return [...tour];
-  return sortNotes(notes, fileOrder).map((n) => ({ kind: "note", note: n.id }));
+  // Outdated notes (watch mode) have no place in the code any more: the tour skips them.
+  const outdated = new Set(notes.filter((n) => n.outdated).map((n) => n.id));
+  if (tour.length) return tour.filter((s) => s.kind === "op" || !outdated.has(s.note));
+  return sortNotes(notes.filter((n) => !n.outdated), fileOrder).map((n) => ({ kind: "note", note: n.id }));
 }
 
 /** One numbered entry of the sidebar list: a stop of what `n` / `p` step through. */
@@ -86,9 +88,13 @@ export interface StopEntry {
 
 /**
  * What the sidebar lists, so it matches `n` / `p`: the stops in order, then (only when the agent
- * gave a tour) the notes the tour leaves out, in reading order.
+ * gave a tour) the notes the tour leaves out, in reading order, then outdated notes (watch mode).
  */
-export function sidebarLists(notes: readonly Note[], tour: readonly TourStep[], fileOrder: readonly string[]): { stops: StopEntry[]; others: Note[] } {
+export function sidebarLists(
+  notes: readonly Note[],
+  tour: readonly TourStep[],
+  fileOrder: readonly string[],
+): { stops: StopEntry[]; others: Note[]; outdated: Note[] } {
   const byId = new Map(notes.map((n) => [n.id, n]));
   const stops: StopEntry[] = [];
   tourStops(notes, tour, fileOrder).forEach((step, at) => {
@@ -97,8 +103,8 @@ export function sidebarLists(notes: readonly Note[], tour: readonly TourStep[], 
     if (note) stops.push({ at, step, note });
   });
   const inTour = new Set(stops.flatMap((s) => (s.note ? [s.note.id] : [])));
-  const others = tour.length ? sortNotes(notes.filter((n) => !inTour.has(n.id)), fileOrder) : [];
-  return { stops, others };
+  const others = tour.length ? sortNotes(notes.filter((n) => !n.outdated && !inTour.has(n.id)), fileOrder) : [];
+  return { stops, others, outdated: sortNotes(notes.filter((n) => n.outdated), fileOrder) };
 }
 
 export function sortNotes(notes: readonly Note[], fileOrder: readonly string[]): Note[] {

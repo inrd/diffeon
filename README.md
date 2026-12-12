@@ -8,19 +8,34 @@ It is built as a review companion for agent-written changes: a coding agent laun
 notes and a guided tour, query what changed as JSON, and receive your review comments back as JSON.
 
 > Status: early development. `diffeon ops`, the review UI, review comments, `wait`, notes, the
-> tour and `focus` work; watch mode is not built yet.
+> tour, `focus` and watch mode work.
 
 ## Install
 
-Requires [Bun](https://bun.sh) ≥ 1.1.
+### Single binary
+
+`diffeon` compiles to one self-contained executable (Bun runtime and the browser UI included), so
+the machine that runs it needs neither Bun nor `node_modules`; it needs `git` on the `PATH`.
+Build it on the platform you want to run it on (macOS or Linux), with [Bun](https://bun.sh) ≥ 1.1:
 
 ```sh
 git clone <this repo> && cd diffeon
 bun install
-bun link            # puts `diffeon` on your PATH
+bun run build                                  # → dist/diffeon
+install -m 755 dist/diffeon ~/.local/bin/      # or any directory on your PATH
+diffeon --version
 ```
 
-A single-file binary (`bun run build` → `dist/diffeon`) is planned for release.
+`bun run smoke` builds the binary and checks it end to end against a throwaway git repository
+(`ops`, the UI bundle, `--watch`, `note`, `focus`, `wait`).
+
+### From source
+
+```sh
+git clone <this repo> && cd diffeon
+bun install
+bun link            # puts `diffeon` on your PATH (runs the TypeScript with Bun)
+```
 
 ## Usage (humans)
 
@@ -34,6 +49,33 @@ diffeon --watch            # update live as files change
 In the browser: `j` / `k` next/previous change, Space to play, ← / → to scrub, toggle
 morph/classic at any time. The agent's notes show in the sidebar and next to the code; `n` / `p`
 step through its tour. Leave comments, pick a verdict, press **Send to agent**.
+
+### Watch mode
+
+`diffeon --watch` keeps the open tabs up to date while files change: edits, new and deleted files,
+`git add`, commits and checkouts. Bursts of changes are batched (150 ms of quiet, at most 1 s).
+Files git ignores (`.gitignore`, `.git/info/exclude`, global excludes) and git's own internals
+other than the index and refs don't trigger anything. With `--staged`, only the index counts.
+Watching needs the after side to change, so it works with the default (worktree), `--staged`, and
+a single revision (`diffeon main --watch`, main vs worktree); a range of two revisions is refused
+(exit 2).
+
+What happens to your work when the changeset updates:
+
+- **Comments, notes and tour stops follow their code.** Each keeps its file and side; its lines
+  are carried over by a line diff of the old and new text, so a comment on line 40 is on line 43
+  after three lines are added above it. A range keeps the lines of it that still exist. Op ids are
+  positional, so an anchor's `op` is worked out again from its new lines.
+- **Anchors whose code is gone become outdated** (every one of their lines was changed or deleted,
+  or the file left the changeset or was renamed). An outdated comment stays in your draft, struck
+  through, and is sent with `"outdated": true` and its last known place (no `op`), so the agent
+  still gets it. An outdated note moves to an "Outdated notes" list and leaves the tour. A tour stop
+  on an op is dropped when its lines are no longer a change.
+- **Where you are stays put**: the current file and region (when its lines are still part of a
+  region; otherwise the nearest one), the playback position and scroll while it is the same region,
+  morph/classic choices, the comment box you are typing in, and the focus highlight.
+- A review already sent is not changed. After a page reload the draft can't be carried by text any
+  more: its comments whose lines no longer fit are marked outdated.
 
 ## Usage (agents)
 
@@ -60,6 +102,10 @@ closed: it is saved (owner-only) as `sessions/<id>.review.json` in diffeon's sta
 Without `--session`, `wait` delivers the newest such review of the current repository when no
 session of it is running. A review is delivered once, then deleted; undelivered ones are deleted
 after 7 days.
+
+In a `--watch` session a comment can carry `"outdated": true`: the code it was written on changed
+before the review was sent, and its `file` / `side` / `lines` are where it was then (it has no
+`op`). Notes the UI shows as outdated carry the same flag.
 
 Use `ops` to check your own claims, e.g. "this is a pure move": a `move` op with an `edit` inside
 it means it isn't.

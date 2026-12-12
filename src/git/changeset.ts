@@ -26,9 +26,11 @@ export class GitError extends Error {}
 
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const decoder = new TextDecoder("utf-8");
+const GIT_ENV = { ...process.env, GIT_OPTIONAL_LOCKS: "0" };
 
 function git(cwd: string, args: string[]): Uint8Array {
-  const p = Bun.spawnSync(["git", "-c", "core.quotepath=off", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  // No optional locks: reading must never touch the index (watch mode watches it).
+  const p = Bun.spawnSync(["git", "-c", "core.quotepath=off", ...args], { cwd, stdout: "pipe", stderr: "pipe", env: GIT_ENV });
   if (p.exitCode !== 0) throw new GitError(decoder.decode(p.stderr).trim() || `git ${args[0]} failed`);
   return p.stdout;
 }
@@ -64,7 +66,7 @@ export function readChangeset(cwd: string, spec: ChangeSpec, paths: string[] = [
   } catch {
     throw new GitError("not inside a git repository");
   }
-  const hasHead = Bun.spawnSync(["git", "rev-parse", "--verify", "-q", "HEAD"], { cwd: root }).exitCode === 0;
+  const hasHead = Bun.spawnSync(["git", "rev-parse", "--verify", "-q", "HEAD"], { cwd: root, env: GIT_ENV }).exitCode === 0;
   const head = hasHead ? "HEAD" : EMPTY_TREE;
 
   let before: string;

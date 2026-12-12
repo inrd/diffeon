@@ -24,6 +24,13 @@ export interface ReviewComment {
   op?: string;
   /** Markdown. Never empty. */
   body: string;
+  /**
+   * Set when watch mode updated the changeset after the comment was written and its lines no longer
+   * exist (their file left the changeset, or every commented line was changed or deleted). `file`,
+   * `side` and `lines` then say where it was, in an earlier version of the changeset, and `op` is
+   * absent. Added in milestone 5.
+   */
+  outdated?: true;
 }
 
 /** What the browser sends; the server stamps it into a ReviewDocument. */
