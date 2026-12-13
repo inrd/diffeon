@@ -153,7 +153,19 @@ bun run build                           # single binary in dist/
 bun run install-bin [<dir>]             # build + copy to ~/.local/bin (or <dir>)
 bun run smoke                           # build and test the compiled binary (not part of bun test)
 bun run demo                            # re-record docs/demo.gif (needs Chrome + ffmpeg)
+bun run release <patch|minor|major|x.y.z> [--dry-run]   # cut a release (see Releases)
 ```
+
+## Releases
+
+- The CLI version lives only in `package.json` (`src/cli/version.ts` reads it; `diffeon --version`
+  prints it). It is semver and separate from `FORMAT_VERSION`, the JSON documents' `"version": 1`.
+- Pre-1.0: `minor` for new features or a behaviour change, `patch` for fixes only.
+- User-visible changes go under `## [Unreleased]` in `CHANGELOG.md` in the same commit as the
+  change (Added / Changed / Fixed / Removed). Agent-facing changes (CLI, JSON, skill) count.
+- `bun run release <level>` (clean tree only): moves the Unreleased notes under the new version,
+  bumps `package.json`, runs typecheck + tests, commits `Release vX.Y.Z` and tags `vX.Y.Z`. It never
+  pushes, and only runs when the user asks for a release.
 
 ## Plans and roadmap
 

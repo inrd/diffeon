@@ -223,7 +223,10 @@ bun run build              # build dist/diffeon only
 bun run smoke              # build the binary and test it end to end (ops, UI, --watch, note, focus, wait)
 bun run install-bin        # build and install the binary
 bun run demo               # re-record docs/demo.gif (needs Chrome and ffmpeg)
+bun run release minor      # cut a release: CHANGELOG + package.json, commit and tag vX.Y.Z
 ```
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 See `CLAUDE.md` for architecture and conventions.
 

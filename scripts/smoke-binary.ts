@@ -13,6 +13,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import pkg from "../package.json" with { type: "json" };
 import type { ReviewDocument } from "../src/types/comments.ts";
 import type { FocusResult, NoteResult } from "../src/types/notes.ts";
 import type { OpsDocument } from "../src/types/ops.ts";
@@ -75,7 +76,7 @@ try {
   writeFileSync(join(repo, "a.ts"), "export function b() {\n  return 2;\n}\n\nexport function a() {\n  return 1;\n}\n");
 
   const version = await run<{ diffeon: string }>("--version");
-  check("--version", version.code === 0 && typeof version.out.diffeon === "string", version.out);
+  check("--version is the package.json version", version.code === 0 && version.out.diffeon === pkg.version, version.out);
 
   const ops = await run<OpsDocument>("ops", "--json");
   check("ops --json", ops.code === 0 && ops.out.files?.[0]?.ops.some((o) => o.kind === "move") === true, ops.out);

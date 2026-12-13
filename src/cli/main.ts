@@ -8,8 +8,7 @@ import { skillCommand } from "./commands/skill.ts";
 import { waitCommand } from "./commands/wait.ts";
 import { ExitCode } from "./exit-codes.ts";
 import { flushStdout, log, printJson } from "./io.ts";
-
-export const VERSION = "0.0.0";
+import { VERSION } from "./version.ts";
 
 const HELP = `diffeon: review a changeset as an animated morph
 

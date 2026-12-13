@@ -14,7 +14,8 @@
     "build": "bun build src/cli/main.ts --compile --minify --sourcemap --outfile dist/diffeon",
     "smoke": "bun scripts/smoke-binary.ts",
     "install-bin": "bun run build && bun scripts/install-bin.ts",
-    "demo": "bun scripts/demo.ts"
+    "demo": "bun scripts/demo.ts",
+    "release": "bun scripts/release.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
