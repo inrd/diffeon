@@ -91,6 +91,7 @@ diffeon ops --json                          # detected operations per file, no b
 diffeon --no-open --notes /tmp/diffeon-notes.json  # start a review session, prints {"url","session"}
 diffeon note --session <id> --file src/a.ts --line 42 --text "Extracted from b.ts"
 diffeon note --session <id> --file src/a.ts --op op-7 --title "Why" --text - < why.md
+diffeon note --session <id> --file src/a.ts --op op-3 --claim pure-move --text "Moved, untouched"
 diffeon focus --session <id> src/a.ts:42
 diffeon wait --session <id> --json          # blocks until the human sends their review
 ```
@@ -128,6 +129,10 @@ After finishing a changeset, check and present it:
    `{"version":1,"notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"…"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
    A note is anchored by `lines` (1-based, inclusive, on the `after` side unless `"side":"before"`)
    or by `op` (an op id from `diffeon ops`); `tour` lists note ids or ops in reading order.
+   When a note says its lines are a pure move, a rename or only whitespace, add a `claim`
+   (`{"kind":"pure-move"}`, `{"kind":"rename","from":"a","to":"b"}`, `{"kind":"whitespace-only"}`
+   or `{"kind":"unchanged"}`): diffeon checks it against the detected ops, shows the human whether
+   it holds, and warns on stderr when it doesn't.
 3. `diffeon --no-open --notes /tmp/diffeon-notes.json` and give the printed `url` to the user.
 4. `diffeon wait --session <session> --json` and act on the returned `comments` and `verdict`.
    A non-zero exit means the user closed the review without sending.

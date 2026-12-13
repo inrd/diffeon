@@ -47,7 +47,8 @@ async function run(cwd: string, args: string[], stdin?: string) {
   const p = Bun.spawn(["bun", "run", MAIN, ...args], { cwd, env, stdin: stdin === undefined ? "ignore" : new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
   const code = await p.exited;
   const out = (await new Response(p.stdout).text()).trim();
-  return { code, lines: out ? out.split("\n").length : 0, json: out ? (JSON.parse(out.split("\n").at(-1)!) as Record<string, unknown>) : null };
+  const err = await new Response(p.stderr).text();
+  return { code, err, lines: out ? out.split("\n").length : 0, json: out ? (JSON.parse(out.split("\n").at(-1)!) as Record<string, unknown>) : null };
 }
 
 /** Starts the review UI; resolves with its launch JSON, or with its exit code if it refused to start. */
@@ -149,6 +150,24 @@ describe("diffeon note / focus", () => {
     }
   });
 
+  test("--claim is checked against the ops: the note carries the check, stderr warns when it fails", async () => {
+    const ui = await launch(repo);
+    try {
+      const s = ui.out.session;
+      const ok = await run(repo, ["note", "--session", s, "--file", "src/move.ts", "--op", "op-5", "--text", "x", "--claim", "pure-move"]);
+      expect(ok.code).toBe(ExitCode.Ok);
+      expect((ok.json as unknown as NoteResult).note).toMatchObject({ claim: { kind: "pure-move" }, check: { holds: true, ops: ["op-5"] } });
+      expect(ok.err).not.toContain("warning");
+      const bad = await run(repo, ["note", "--session", s, "--file", "src/move.ts", "--line", "13-17", "--text", "x", "--claim", "rename:a:b"]);
+      // A claim that doesn't hold is still a note: the human sees the mismatch.
+      expect(bad.code).toBe(ExitCode.Ok);
+      expect((bad.json as unknown as NoteResult).note).toMatchObject({ claim: { kind: "rename", from: "a", to: "b" }, check: { holds: false } });
+      expect(bad.err).toContain(`warning: note ${(bad.json as unknown as NoteResult).note.id} claims rename a → b, but op-4 is an insertion (L13)`);
+    } finally {
+      await ui.stop();
+    }
+  });
+
   test("exit 2 when the session refuses the note or focus (anchor outside the changeset)", async () => {
     const ui = await launch(repo);
     try {
@@ -198,6 +217,7 @@ describe("diffeon note / focus", () => {
       ["note", "--session", s, "--file", "a.ts", "--line", "1"],
       ["note", "--session", s, "--file", "a.ts", "--line", "3-2", "--text", "x"],
       ["note", "--session", s, "--file", "a.ts", "--line", "1", "--text", "x", "--side", "left"],
+      ["note", "--session", s, "--file", "a.ts", "--line", "1", "--text", "x", "--claim", "moved"],
       ["note", "--session", "nope", "--file", "a.ts", "--line", "1", "--text", "x"],
       ["focus", "--session", s],
       ["focus", "--session", s, "a.ts", "b.ts"],

@@ -30,6 +30,34 @@ export interface NoteInput {
   body: string;
   /** Who wrote it, e.g. the agent's name. */
   author?: string;
+  /**
+   * What the agent says about the note's lines, in a form diffeon checks against the detected ops
+   * (see Claim). Added with SOL-211.
+   */
+  claim?: Claim;
+}
+
+/**
+ * A statement about a note's lines that diffeon verifies against the ops that cover them (on the
+ * note's side), so the human sees when the agent misdescribes a change. Ops that only lie partly
+ * inside the lines count in full.
+ * - `unchanged`: only `same` ops.
+ * - `whitespace-only`: only `same` and `shift` ops (re-indentation, spacing, line breaks).
+ * - `pure-move`: only `same` ops and pure moves, at least one move.
+ * - `rename`: only `same`, `shift` and rename-only edits, at least one rename site; with `from`
+ *   and/or `to`, every rename there is that one.
+ */
+export type Claim = { kind: "unchanged" } | { kind: "whitespace-only" } | { kind: "pure-move" } | { kind: "rename"; from?: string; to?: string };
+
+export const CLAIM_KINDS: readonly Claim["kind"][] = ["unchanged", "whitespace-only", "pure-move", "rename"];
+
+/** The result of checking a claim against the ops. */
+export interface ClaimCheck {
+  holds: boolean;
+  /** What the ops show, in words, e.g. "op-4 is an edit (L12-14)". Says why when it doesn't hold. */
+  found: string;
+  /** The ops covering the note's lines (top-level ids, `same` left out). */
+  ops: string[];
 }
 
 /**
@@ -57,6 +85,9 @@ export interface Note {
   author?: string;
   /** Where it came from: the `--notes` sidecar or `diffeon note`. */
   origin: "sidecar" | "live";
+  claim?: Claim;
+  /** The claim checked against the current ops. Absent without a claim, and on an outdated note. */
+  check?: ClaimCheck;
   /**
    * Set when watch mode updated the changeset and the note's lines no longer exist (see
    * ReviewComment.outdated). `file`, `side` and `lines` say where it was; `op` is absent. The UI

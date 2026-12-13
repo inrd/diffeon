@@ -1,6 +1,7 @@
 import { opAt, type Carry } from "../engine/anchors.ts";
+import { checkClaim, parseClaim } from "./claims.ts";
 import type { Side } from "../types/comments.ts";
-import { NOTE_ID, NOTE_LIMITS, type FocusRequest, type Note, type TourStep } from "../types/notes.ts";
+import { NOTE_ID, NOTE_LIMITS, type Claim, type FocusRequest, type Note, type TourStep } from "../types/notes.ts";
 import type { FileOps, LineRange, Op } from "../types/ops.ts";
 import { FORMAT_VERSION } from "../types/version.ts";
 
@@ -100,6 +101,13 @@ export function parseNote(raw: unknown, files: readonly FileOps[], at: string, t
     return `${at} needs lines or op`;
   }
 
+  let claim: Claim | undefined;
+  if (raw.claim !== undefined) {
+    const c = parseClaim(raw.claim, `${at}.claim`);
+    if (typeof c === "string") return c;
+    claim = c;
+  }
+
   let id: string;
   if (raw.id !== undefined) {
     if (typeof raw.id !== "string" || !NOTE_ID.test(raw.id)) return `${at}.id must match ${NOTE_ID.source}`;
@@ -122,6 +130,7 @@ export function parseNote(raw: unknown, files: readonly FileOps[], at: string, t
     body: raw.body,
     ...(typeof raw.author === "string" && raw.author.trim() ? { author: raw.author } : {}),
     origin,
+    ...(claim ? { claim, check: checkClaim(claim, f, side, lines) } : {}),
   };
 }
 
@@ -129,7 +138,7 @@ export function parseNote(raw: unknown, files: readonly FileOps[], at: string, t
  * Carries notes and the tour to a new version of the changeset (watch mode). Each note keeps its
  * file and side, and its lines follow their text (engine/anchors.ts). Its `op` is resolved again
  * from the new lines, since op ids are positional; it is dropped when no single changed op covers
- * them. A note whose lines are gone is kept, marked `outdated`, at its last place and without op;
+ * them, and its claim is checked again. A note whose lines are gone is kept, marked `outdated`, at its last place and without op;
  * it stays outdated. Tour op stops are carried the same way and dropped when their lines are gone
  * or no longer changed; tour note stops stay (the UI skips outdated notes).
  */
@@ -138,11 +147,13 @@ export function carryNotes(state: NotesState, carry: Carry, files: readonly File
   const notes = state.notes.map((n): Note => {
     if (n.outdated) return n;
     const lines = carry(n.file, n.side, n.lines);
-    const { op: _op, ...rest } = n;
+    const { op: _op, check: _check, ...rest } = n;
     if (!lines) return { ...rest, outdated: true };
     const f = byPath.get(n.file);
     const op = n.op !== undefined && f ? opAt(f, n.side, lines) : undefined;
-    return { ...rest, lines, ...(op ? { op } : {}) };
+    // The claim is checked again: the code under it may have changed.
+    const check = n.claim && f ? checkClaim(n.claim, f, n.side, lines) : undefined;
+    return { ...rest, lines, ...(op ? { op } : {}), ...(check ? { check } : {}) };
   });
   const tour: TourStep[] = [];
   for (const s of state.tour) {

@@ -66,7 +66,9 @@ Once milestone 1 ships, changes are additive only; breaking changes bump `versio
   before range, after range, token sub-ops for `edit`; `rename` groups every site of one identifier
   swap. Plus `summary` (counts per kind) and `classicDiffLines` for comparison.
 - **Notes/tour** (agent → diffeon): `notes[]` anchored to file + line range or op id, with `title`,
-  `body` (markdown), `author`; optional `tour[]` of note/op ids.
+  `body` (markdown), `author`, optional `claim` (`unchanged | whitespace-only | pure-move | rename`)
+  that the server checks against the ops (`check` on the resolved note); optional `tour[]` of
+  note/op ids.
 - Ops v1 semantics (defined in `src/types/ops.ts`, keep them stable):
   - Lines are 1-based, columns are 1-based character offsets, ranges are inclusive.
   - `same` means identical text that stayed in order (line numbers may differ).
@@ -153,7 +155,9 @@ built from an earlier commit). If it is missing, say so and fall back to
    temp directory of your own so parallel sessions don't collide. Explain the non-obvious parts:
    `{"version":1,"notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"claude"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
    Anchor a note by `lines` (1-based, inclusive, `after` side unless `"side":"before"`) or by `op`
-   (an id from `diffeon ops`); `tour` lists note ids or ops in reading order.
+   (an id from `diffeon ops`); `tour` lists note ids or ops in reading order. Give a note a `claim`
+   (`{"kind":"pure-move"}`, `{"kind":"rename","from":"a","to":"b"}`, …) when it says what kind of
+   change its lines are; a claim that doesn't hold is a warning on stderr: fix the note or the code.
 3. `diffeon --no-open --notes <notes file>` in the background and give the printed `url` to the
    user.
 4. `diffeon wait --session <session> --json`, then act on `comments` and `verdict`. Exit 4 means

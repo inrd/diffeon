@@ -133,6 +133,12 @@ textarea {
 }
 .card-head .dim { font: 11px var(--mono); }
 .card-body { padding: 0 10px 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.claim { font: 11px var(--mono); justify-self: start; border-radius: 4px; padding: 0 4px; margin-top: 2px; grid-column: 2; }
+.claim.ok { color: var(--mint); background: rgba(94, 230, 168, .1); }
+.claim.bad { color: var(--pink); background: rgba(255, 92, 138, .12); }
+.card .claim { grid-column: auto; }
+.card.claim-wrong { border-left-color: var(--pink); }
+.claim-found { padding: 0 10px 6px; font: 11px/1.4 var(--mono); color: var(--pink); overflow-wrap: anywhere; }
 @keyframes card-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* Watch mode */

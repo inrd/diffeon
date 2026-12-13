@@ -11,6 +11,7 @@ import { carrier, type Carry as Carry } from "../engine/anchors.ts";
 import { carryComments, checkComments, lineLabel, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
 import { anchorKey, carryRegion, FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
 import {
+  claimLabel,
   firstRow,
   inlineMarkdown,
   morphRowLines,
@@ -882,11 +883,13 @@ function renderNotes(): void {
   $<HTMLButtonElement>("tourNext").disabled = state.tourAt >= stops.length - 1;
   // The numbered list is exactly what n / p step through; notes the tour skips come after it.
   const { stops: entries, others, outdated } = sidebarLists(state.notes, state.tour, fileOrder());
-  const item = (opts: { num: string | null; title: Node; meta: string; current: boolean; fresh: boolean; onclick: () => void }) => {
+  const item = (opts: { num: string | null; title: Node; meta: string; current: boolean; fresh: boolean; onclick: () => void; note?: Note }) => {
     const cls = ["note-item", opts.current ? "current" : "", opts.fresh ? "fresh" : ""].filter(Boolean).join(" ");
     const btn = h("button", { onclick: opts.onclick });
     if (opts.num !== null) btn.append(h("span", { className: "num", textContent: opts.num }));
     btn.append(opts.title, h("span", { className: "meta", textContent: opts.meta }));
+    const badge = opts.note && claimBadge(opts.note);
+    if (badge) btn.append(badge);
     if (opts.current) btn.setAttribute("aria-current", "step");
     const li = h("li", { className: cls }, btn);
     if (opts.current || opts.fresh) requestAnimationFrame(() => li.scrollIntoView({ block: "nearest" }));
@@ -897,7 +900,7 @@ function renderNotes(): void {
     ...entries.map((e) => {
       const current = e.at === state.tourAt;
       if (e.note)
-        return item({ num: String(e.at + 1), title: markdown(h("span", { className: "title" }), noteTitle(e.note)), meta: noteMeta(e.note), current, fresh: e.note.id === state.fresh, onclick: () => tourGo(e.at) });
+        return item({ num: String(e.at + 1), title: markdown(h("span", { className: "title" }), noteTitle(e.note)), meta: noteMeta(e.note), current, fresh: e.note.id === state.fresh, onclick: () => tourGo(e.at), note: e.note });
       const s = e.step as Extract<TourStep, { kind: "op" }>;
       return item({ num: String(e.at + 1), title: h("span", { className: "title", textContent: opLabel(s) }), meta: `${s.file} · ${rangeLabel(s.side, s.lines)}`, current, fresh: false, onclick: () => tourGo(e.at) });
     }),
@@ -916,9 +919,23 @@ function renderNotes(): void {
   $("othersTitle").hidden = others.length === 0;
   $("otherNotes").replaceChildren(
     ...others.map((n) =>
-      item({ num: null, title: markdown(h("span", { className: "title" }), noteTitle(n)), meta: noteMeta(n), current: n.id === state.activeNote, fresh: n.id === state.fresh, onclick: () => showAnchor(n, n.id) }),
+      item({ num: null, title: markdown(h("span", { className: "title" }), noteTitle(n)), meta: noteMeta(n), current: n.id === state.activeNote, fresh: n.id === state.fresh, onclick: () => showAnchor(n, n.id), note: n }),
     ),
   );
+}
+
+/**
+ * What diffeon found about the note's claim: "✓ pure move" when the ops agree, "✗ pure move" when
+ * they don't. The tooltip says what the ops show.
+ */
+function claimBadge(n: Note): HTMLElement | null {
+  if (!n.claim || !n.check) return null;
+  const ok = n.check.holds;
+  return h("span", {
+    className: `claim ${ok ? "ok" : "bad"}`,
+    textContent: `${ok ? "✓" : "✗"} ${claimLabel(n.claim)}`,
+    title: ok ? `Checked against the detected ops: ${n.check.found}` : `The detected ops disagree: ${n.check.found}`,
+  });
 }
 
 /** "move in review.ts": what an op stop of the tour shows in the sidebar. */
@@ -954,8 +971,13 @@ function renderCards(path: string): void {
     const head = h("button", { className: "card-head", title: collapsed ? "Expand" : "Collapse", onclick: () => toggleCard(n.id) });
     if (title !== null) head.append(markdown(h("span", { className: "title" }), title));
     head.append(h("span", { className: "dim", textContent: `${rangeLabel(n.side, n.lines)}${n.author ? ` · ${n.author}` : ""}` }));
+    const badge = claimBadge(n);
+    if (badge) head.append(badge);
     head.setAttribute("aria-expanded", String(!collapsed));
-    const card = h("div", { className: `card${n.id === state.activeNote ? " current" : ""}` }, head);
+    const wrong = n.check?.holds === false;
+    const card = h("div", { className: `card${n.id === state.activeNote ? " current" : ""}${wrong ? " claim-wrong" : ""}` }, head);
+    // A claim the ops contradict is said in full even on a collapsed card: it changes how to read the note.
+    if (wrong) card.append(h("div", { className: "claim-found", textContent: `diffeon sees: ${n.check!.found}` }));
     if (!collapsed) card.append(markdown(h("div", { className: "card-body" }), n.body));
     layer.append(card);
     return card;

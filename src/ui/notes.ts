@@ -1,7 +1,7 @@
 import type { SplitRow, UnifiedRow } from "../render/classic.ts";
 import type { Region } from "../timeline/index.ts";
 import type { Side } from "../types/comments.ts";
-import type { Note, TourStep } from "../types/notes.ts";
+import type { Claim, Note, TourStep } from "../types/notes.ts";
 import type { LineRange } from "../types/ops.ts";
 
 /**
@@ -179,4 +179,18 @@ export function inlineMarkdown(src: string): Inline[] {
 
 export function rangeLabel(side: Side, lines: LineRange): string {
   return `${side} ${lines.start === lines.end ? `L${lines.start}` : `L${lines.start}–${lines.end}`}`;
+}
+
+/** "pure move", "rename a → b": a note's claim in words, for its badge. */
+export function claimLabel(c: Claim): string {
+  switch (c.kind) {
+    case "unchanged":
+      return "unchanged";
+    case "whitespace-only":
+      return "whitespace only";
+    case "pure-move":
+      return "pure move";
+    case "rename":
+      return c.from !== undefined || c.to !== undefined ? `rename ${c.from ?? "…"} → ${c.to ?? "…"}` : "rename only";
+  }
 }

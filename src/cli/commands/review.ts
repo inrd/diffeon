@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { GitError, readChangeset, type ChangeSpec, type Changeset } from "../../git/changeset.ts";
 import { watchRepo, type RepoWatcher } from "../../git/watch.ts";
+import { claimWarning } from "../../server/claims.ts";
 import { parseNotesDocument, type NotesState } from "../../server/notes.ts";
 import { startServer, type ReviewServer } from "../../server/server.ts";
 import { clearPendingReview, newSessionId, pruneStaleReviews, removeSession, savePendingReview, writeSession } from "../../server/sessions.ts";
@@ -143,7 +144,13 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
   });
   const result: LaunchResult = { version: FORMAT_VERSION, url: server.url, session };
   printJson(result);
-  if (notes) log(`loaded ${notes.notes.length} note(s) and a ${notes.tour.length}-stop tour`);
+  if (notes) {
+    log(`loaded ${notes.notes.length} note(s) and a ${notes.tour.length}-stop tour`);
+    for (const n of notes.notes) {
+      const w = claimWarning(n);
+      if (w) log(w);
+    }
+  }
   log(`reviewing ${message.files.length} file(s), ${message.source.before} → ${message.source.after}, at ${server.url}`);
   if (!args.flags.has("no-open")) openBrowser(server.url);
 
