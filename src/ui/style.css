@@ -106,6 +106,10 @@ textarea {
 .tour .ghost { min-height: 24px; min-width: 24px; }
 .stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .others-title { font-size: 12px; font-weight: 600; color: var(--dim); margin: 6px 0 0; }
+.coverage { margin: 0; font-size: 12px; display: grid; }
+.coverage .file-coverage { font: 11px var(--mono); overflow-wrap: anywhere; }
+.note-item.uncovered button { border-left-color: var(--pink); }
+.note-item.uncovered.current button { border-left-color: var(--pink); }
 .note-item button { grid-template-columns: auto 1fr; column-gap: 8px; }
 .note-item .num { grid-row: span 2; font: 600 12px var(--mono); color: var(--dim); min-width: 1.5em; text-align: right; }
 .note-item.current .num { color: var(--mint); }

@@ -12,6 +12,7 @@ import { carryComments, checkComments, lineLabel, opFor, pickMorph, pickSplit, p
 import { anchorKey, carryRegion, FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
 import {
   claimLabel,
+  coverage,
   firstRow,
   inlineMarkdown,
   morphRowLines,
@@ -25,6 +26,7 @@ import {
   tourStops,
   unifiedRowLines,
   type RowLines,
+  type UncoveredRegion,
 } from "./notes.ts";
 import type { LineRange } from "../types/ops.ts";
 
@@ -270,7 +272,13 @@ function go(at: number, autoplay: boolean, syncTour = true): void {
   const s = state.stops[state.at]!;
   if (syncTour && s.region >= 0) {
     const f = state.files[s.file]!;
-    const k = stopInRegion(tourStops(state.notes, state.tour, fileOrder()), state.notes, f.file.ops.path, f.regions, s.region);
+    const stops = tourStops(state.notes, state.tour, fileOrder());
+    let k = stopInRegion(stops, state.notes, f.file.ops.path, f.regions, s.region);
+    // Past the tour come the regions it leaves out: browsing onto one moves there too.
+    if (k < 0 && stops.length) {
+      const u = uncovered().findIndex((r) => r.file === f.file.ops.path && r.region === s.region);
+      if (u >= 0) k = stops.length + u;
+    }
     if (k >= 0) {
       state.tourAt = k;
       state.tourAuto = false;
@@ -785,7 +793,7 @@ function setNotes(msg: NotesMessage): void {
   state.tour = msg.tour;
   state.notesRev++;
   reanchor();
-  state.tourAt = Math.min(state.tourAt, tourStops(state.notes, state.tour, fileOrder()).length - 1);
+  state.tourAt = Math.min(state.tourAt, tourLength() - 1);
   if (state.activeNote && state.notes.find((n) => n.id === state.activeNote)?.outdated) state.activeNote = null;
   if (msg.added) {
     state.fresh = msg.added;
@@ -836,14 +844,38 @@ function anchorRow(f: FileModel, i: number, side: Side, lines: LineRange): numbe
   return firstRow(state.layout === "unified" ? unifiedRowLines(f.unified(i)) : splitRowLines(f.split(i)), side, lines);
 }
 
+/** What the agent's notes and tour leave out, for the current files and notes. */
+function coverageNow() {
+  return coverage(
+    state.files.map((f) => ({ ops: f.file.ops, regions: f.regions })),
+    state.notes,
+    state.tour,
+  );
+}
+const uncovered = () => coverageNow().uncovered;
+
+/** Stops `n` / `p` step through: the tour (or the notes), then the regions with changes it leaves out. */
+function tourLength(): number {
+  const n = tourStops(state.notes, state.tour, fileOrder()).length;
+  return n ? n + uncovered().length : 0;
+}
+
 function tourGo(i: number): void {
   const stops = tourStops(state.notes, state.tour, fileOrder());
   if (!stops.length) return;
+  const extra = uncovered();
   state.tourAuto = false;
-  state.tourAt = Math.max(0, Math.min(stops.length - 1, i));
+  state.tourAt = Math.max(0, Math.min(stops.length + extra.length - 1, i));
+  if (state.tourAt >= stops.length) return showUncovered(extra[state.tourAt - stops.length]!);
   const a = stepAnchor(stops[state.tourAt]!, state.notes);
   if (a) showAnchor(a, a.note?.id);
   else renderNotes();
+}
+
+/** Shows a region the tour leaves out, at its first uncovered change. */
+function showUncovered(u: UncoveredRegion): void {
+  const o = u.ops[0]!;
+  showAnchor({ file: u.file, side: o.side, lines: o.lines });
 }
 
 function focusOn(m: FocusMessage): void {
@@ -877,10 +909,18 @@ function renderNotes(): void {
   const stops = tourStops(state.notes, state.tour, fileOrder());
   panel.hidden = state.notes.length === 0 && state.tour.length === 0;
   $("notesCount").textContent = state.notes.length ? `· ${state.notes.length}` : "";
-  $("tourLabel").textContent = state.tour.length ? "Tour" : "Notes";
-  $("tourPos").textContent = stops.length ? `${state.tourAt >= 0 ? state.tourAt + 1 : "–"} / ${stops.length}` : "";
+  const cov = coverageNow();
+  const extra = stops.length ? cov.uncovered : [];
+  const beyond = stops.length > 0 && state.tourAt >= stops.length;
+  $("tourLabel").textContent = beyond ? "Not covered" : state.tour.length ? "Tour" : "Notes";
+  $("tourPos").textContent = beyond
+    ? `${state.tourAt - stops.length + 1} / ${extra.length}`
+    : stops.length
+      ? `${state.tourAt >= 0 ? state.tourAt + 1 : "–"} / ${stops.length}`
+      : "";
   $<HTMLButtonElement>("tourPrev").disabled = state.tourAt <= 0;
-  $<HTMLButtonElement>("tourNext").disabled = state.tourAt >= stops.length - 1;
+  $<HTMLButtonElement>("tourNext").disabled = state.tourAt >= stops.length + extra.length - 1;
+  $("tourNext").title = state.tourAt >= stops.length - 1 && extra.length ? "Next: changes no note covers (n)" : "Next stop (n)";
   // The numbered list is exactly what n / p step through; notes the tour skips come after it.
   const { stops: entries, others, outdated } = sidebarLists(state.notes, state.tour, fileOrder());
   const item = (opts: { num: string | null; title: Node; meta: string; current: boolean; fresh: boolean; onclick: () => void; note?: Note }) => {
@@ -916,11 +956,52 @@ function renderNotes(): void {
       return li;
     }),
   );
+  renderCoverage(cov.files, extra, stops.length);
   $("othersTitle").hidden = others.length === 0;
   $("otherNotes").replaceChildren(
     ...others.map((n) =>
       item({ num: null, title: markdown(h("span", { className: "title" }), noteTitle(n)), meta: noteMeta(n), current: n.id === state.activeNote, fresh: n.id === state.fresh, onclick: () => showAnchor(n, n.id), note: n }),
     ),
+  );
+}
+
+/**
+ * The changes no note or tour stop touches, by region, after the tour: `n` past the last stop
+ * steps through them. Says so when every change is covered.
+ */
+function renderCoverage(files: Array<{ file: string; total: number; covered: number }>, extra: UncoveredRegion[], tourLen: number): void {
+  const show = tourLen > 0 && files.length > 0;
+  const total = files.reduce((n, f) => n + f.total, 0);
+  const covered = files.reduce((n, f) => n + f.covered, 0);
+  $("uncoveredTitle").hidden = !show;
+  $("uncoveredTitle").textContent = extra.length ? "Not covered by notes" : "Coverage";
+  const summary = $("coverageSummary");
+  summary.hidden = !show;
+  summary.textContent = covered === total ? `Every change has a note (${total})` : `${covered} of ${total} changes have a note`;
+  // Per file only when it says more than the total does.
+  if (show && files.length > 1 && covered < total)
+    summary.append(
+      ...files.filter((f) => f.covered < f.total).map((f) => h("span", { className: "file-coverage", textContent: `${f.file} · ${f.covered} of ${f.total}` })),
+    );
+  $("uncovered").replaceChildren(
+    ...(show ? extra : []).map((u, i) => {
+      const at = tourLen + i;
+      const f = state.files.find((m) => m.file.ops.path === u.file);
+      const region = f?.regions[u.region];
+      const ops = u.ops.slice(0, 3).map((o) => `${o.kind} ${o.side === "before" ? "before " : ""}${o.lines.start === o.lines.end ? `L${o.lines.start}` : `L${o.lines.start}–${o.lines.end}`}`);
+      if (u.ops.length > 3) ops.push(`${u.ops.length - 3} more`);
+      const current = at === state.tourAt;
+      const btn = h("button", { onclick: () => tourGo(at) });
+      btn.append(
+        h("span", { className: "num", textContent: "·" }),
+        h("span", { className: "title", textContent: ops.join(", ") }),
+        h("span", { className: "meta", textContent: `${u.file}${region ? ` · ${hunkLabel(region)}` : ""}` }),
+      );
+      if (current) btn.setAttribute("aria-current", "step");
+      const li = h("li", { className: `note-item uncovered${current ? " current" : ""}` }, btn);
+      if (current) requestAnimationFrame(() => li.scrollIntoView({ block: "nearest" }));
+      return li;
+    }),
   );
 }
 

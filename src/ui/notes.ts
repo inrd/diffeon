@@ -2,7 +2,7 @@ import type { SplitRow, UnifiedRow } from "../render/classic.ts";
 import type { Region } from "../timeline/index.ts";
 import type { Side } from "../types/comments.ts";
 import type { Claim, Note, TourStep } from "../types/notes.ts";
-import type { LineRange } from "../types/ops.ts";
+import type { FileOps, LineRange, Op, OpKind } from "../types/ops.ts";
 
 /**
  * Pure helpers for notes, the tour and focus: where an anchor is drawn, which region shows it, the
@@ -193,4 +193,89 @@ export function claimLabel(c: Claim): string {
     case "rename":
       return c.from !== undefined || c.to !== undefined ? `rename ${c.from ?? "…"} → ${c.to ?? "…"}` : "rename only";
   }
+}
+
+/** A change no note or tour stop touches. */
+export interface UncoveredOp {
+  id: string;
+  kind: OpKind;
+  /** Where it is: its after lines, or its before lines when it has none (a deletion). */
+  side: Side;
+  lines: LineRange;
+}
+
+/** The uncovered changes of one region. */
+export interface UncoveredRegion {
+  file: string;
+  region: number;
+  ops: UncoveredOp[];
+}
+
+export interface Coverage {
+  /** Per file with changes that count: how many of them a note or tour stop touches. */
+  files: Array<{ file: string; total: number; covered: number }>;
+  /** Regions with changes nobody touched, in file and region order. */
+  uncovered: UncoveredRegion[];
+}
+
+/**
+ * What the agent's notes and tour leave out (SOL-212): the changes that count (moves, edits, and
+ * insertions or deletions that are not blank lines or lone brackets; whitespace changes are left
+ * out) that no live note and no tour stop touches. A note touches a change when it is anchored to
+ * it, or its lines overlap the change on the note's side. A change with no lines on that side (a
+ * deletion, for an after-side note) is touched when the note's lines reach the place it was, the
+ * lines just around it.
+ */
+export function coverage(files: ReadonlyArray<{ ops: FileOps; regions: readonly Region[] }>, notes: readonly Note[], tour: readonly TourStep[]): Coverage {
+  const out: Coverage = { files: [], uncovered: [] };
+  for (const { ops: f, regions } of files) {
+    const anchors = [
+      ...notes.filter((n) => n.file === f.path && !n.outdated),
+      ...tour.flatMap((s) => (s.kind === "op" && s.file === f.path ? [s] : [])),
+    ];
+    const byOp = new Set(anchors.flatMap((a) => (a.op ? [a.op] : [])));
+    // Where each op sits on a side it has no lines on: just after the last line, on that side, of
+    // the ops before it that stayed in order (ops are listed in after order; moves are not in order).
+    const gap = new Map<string, { before: number; after: number }>();
+    const last = { before: 0, after: 0 };
+    for (const o of f.ops) {
+      if (o.kind === "rename" || o.parent !== undefined) continue;
+      gap.set(o.id, { ...last });
+      if (o.kind === "move") continue;
+      if (o.before) last.before = o.before.end;
+      if (o.after) last.after = o.after.end;
+    }
+    const touches = (o: Op, a: { side: Side; lines: LineRange }) => {
+      const r = o[a.side];
+      if (r) return a.lines.start <= r.end && r.start <= a.lines.end;
+      const p = gap.get(o.id)?.[a.side] ?? 0;
+      return a.lines.start <= p + 1 && a.lines.end >= p;
+    };
+    let total = 0;
+    let covered = 0;
+    const byRegion = new Map<number, UncoveredOp[]>();
+    for (const o of f.ops) {
+      if (!counts(o)) continue;
+      total++;
+      if (byOp.has(o.id) || anchors.some((a) => touches(o, a))) {
+        covered++;
+        continue;
+      }
+      const region = regions.findIndex((r) => r.ops.includes(o.id));
+      if (region < 0) continue;
+      const side: Side = o.after ? "after" : "before";
+      const lines = o[side]!;
+      byRegion.set(region, [...(byRegion.get(region) ?? []), { id: o.id, kind: o.kind, side, lines: { start: lines.start, end: lines.end } }]);
+    }
+    if (total) out.files.push({ file: f.path, total, covered });
+    for (const [region, ops] of [...byRegion].sort((a, b) => a[0] - b[0])) out.uncovered.push({ file: f.path, region, ops });
+  }
+  return out;
+}
+
+/** The changes worth a human's eyes: not whitespace, not a blank line, not a nested child op. */
+function counts(o: Op): o is Extract<Op, { kind: "move" | "edit" | "insert" | "delete" }> {
+  if (o.parent !== undefined) return false;
+  if (o.kind === "move" || o.kind === "edit") return true;
+  return (o.kind === "insert" || o.kind === "delete") && !o.trivial;
 }

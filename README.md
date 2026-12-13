@@ -52,7 +52,8 @@ diffeon --watch            # update live as files change
 
 In the browser: `j` / `k` next/previous change, Space to play, ← / → to scrub, toggle
 morph/classic at any time. The agent's notes show in the sidebar and next to the code; `n` / `p`
-step through its tour. Leave comments, pick a verdict, press **Send to agent**.
+step through its tour, then on through the changes no note touches (listed under "Not covered by
+notes"), so a tour can't quietly skip something. Leave comments, pick a verdict, press **Send to agent**.
 
 ### Watch mode
 

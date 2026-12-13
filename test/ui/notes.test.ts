@@ -6,6 +6,7 @@ import { splitRows, unifiedRows } from "../../src/render/classic.ts";
 import { findRegions, type Region } from "../../src/timeline/index.ts";
 import type { Note, TourStep } from "../../src/types/notes.ts";
 import {
+  coverage,
   firstRow,
   inlineMarkdown,
   morphRowLines,
@@ -156,5 +157,61 @@ describe("inline markdown", () => {
   test("range labels", () => {
     expect(rangeLabel("after", { start: 4, end: 4 })).toBe("after L4");
     expect(rangeLabel("before", { start: 4, end: 6 })).toBe("before L4–6");
+  });
+});
+
+describe("coverage (SOL-212)", () => {
+  // poc-sample with no context: regions [op-1], [op-3], [op-5], [op-7 move L8-10, op-9 insert
+  // L11-13, op-13 (blank), op-11 edit L15], [op-16 delete before L19-20, op-15 edit L20, op-17
+  // insert L21-22]. 9 changes count; op-13 deletes a blank line, op-8 is a child of the move.
+  const read = (side: string) => readFileSync(join(import.meta.dir, "..", "fixtures", "poc-sample", `${side}.cpp`), "utf8");
+  const ops = { path: "a.cpp", status: "modified" as const, ...diffFile(read("before"), read("after"), { path: "a.cpp" }) };
+  const files = [{ ops, regions: findRegions(ops, 0) }];
+  const ids = (c: ReturnType<typeof coverage>) => c.uncovered.map((u) => [u.region, u.ops.map((o) => o.id)]);
+
+  test("without notes every change that counts is uncovered, by region", () => {
+    const c = coverage(files, [], []);
+    expect(c.files).toEqual([{ file: "a.cpp", total: 9, covered: 0 }]);
+    expect(ids(c)).toEqual([
+      [0, ["op-1"]],
+      [1, ["op-3"]],
+      [2, ["op-5"]],
+      [3, ["op-7", "op-9", "op-11"]],
+      [4, ["op-15", "op-16", "op-17"]],
+    ]);
+    // A deletion is listed at its before lines.
+    expect(c.uncovered[4]!.ops[1]).toEqual({ id: "op-16", kind: "delete", side: "before", lines: { start: 19, end: 20 } });
+  });
+
+  test("notes cover by overlapping lines on their side or by op; tour op stops cover too; outdated notes don't", () => {
+    const c = coverage(
+      files,
+      [
+        note("moved", "a.cpp", "after", 8, 10),
+        { ...note("by-op", "a.cpp", "after", 1, 1), op: "op-5" },
+        note("before-side", "a.cpp", "before", 1),
+        { ...note("gone", "a.cpp", "after", 2), outdated: true },
+      ],
+      [{ kind: "op", file: "a.cpp", op: "op-11", side: "after", lines: { start: 15, end: 15 } }],
+    );
+    expect(ids(c)).toEqual([
+      [1, ["op-3"]],
+      [3, ["op-9"]],
+      [4, ["op-15", "op-16", "op-17"]],
+    ]);
+    expect(c.files).toEqual([{ file: "a.cpp", total: 9, covered: 4 }]);
+  });
+
+  test("a deletion is covered by notes that reach the place it was, on the other side", () => {
+    // op-16 was between after L20 (op-15) and L21 (op-17): a note on L21 covers it, not op-15.
+    expect(ids(coverage(files, [note("n", "a.cpp", "after", 21)], [])).at(-1)).toEqual([4, ["op-15"]]);
+    expect(ids(coverage(files, [note("n", "a.cpp", "after", 23, 24)], [])).at(-1)).toEqual([4, ["op-15", "op-16", "op-17"]]);
+  });
+
+  test("files without changes that count are left out; other files are untouched by a note's file", () => {
+    const blank = { path: "b.ts", status: "modified" as const, ...diffFile("a\n\nb\n", "a\nb\n", { path: "b.ts" }) };
+    const c = coverage([...files, { ops: blank, regions: findRegions(blank, 0) }], [note("n", "b.ts", "after", 1, 2)], []);
+    expect(c.files.map((f) => f.file)).toEqual(["a.cpp"]);
+    expect(c.files[0]!.covered).toBe(0);
   });
 });
