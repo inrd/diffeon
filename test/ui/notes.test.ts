@@ -17,7 +17,6 @@ import {
   splitRowLines,
   stackTops,
   stepAnchor,
-  stopInRegion,
   tourStops,
   unifiedRowLines,
 } from "../../src/ui/notes.ts";
@@ -110,30 +109,15 @@ describe("sidebar lists", () => {
     expect(others.map((n) => n.id)).toEqual(["b"]);
   });
 
-  test("without a tour: every note is a stop, in reading order, and nothing is left over", () => {
+  test("without a tour: no numbered stops (the sequence is the regions), every note listed in reading order", () => {
     const { stops, others } = sidebarLists(notes, [], order);
-    expect(stops.map((s) => s.note!.id)).toEqual(["b", "a", "c"]);
-    expect(stops.map((s) => s.at)).toEqual([0, 1, 2]);
-    expect(others).toEqual([]);
+    expect(stops).toEqual([]);
+    expect(others.map((n) => n.id)).toEqual(["b", "a", "c"]);
   });
-});
 
-describe("browsing moves the tour", () => {
-  test("stopInRegion: the first stop a region shows, matched by file and side; -1 when none", () => {
-    const fake = (b: [number, number], a: [number, number]) => ({ before: { start: b[0], end: b[1] }, after: { start: a[0], end: a[1] } }) as Region;
-    const regions = [fake([1, 5], [1, 6]), fake([30, 40], [31, 45])];
-    const notes = [note("x", "a.ts", "after", 33), note("y", "a.ts", "before", 3), note("z", "b.ts", "after", 33)];
-    const stops: TourStep[] = [
-      { kind: "note", note: "z" },
-      { kind: "op", file: "a.ts", op: "op-9", side: "after", lines: { start: 40, end: 41 } },
-      { kind: "note", note: "x" },
-      { kind: "note", note: "y" },
-      { kind: "note", note: "gone" },
-    ];
-    expect(stopInRegion(stops, notes, "a.ts", regions, 1)).toBe(1);
-    expect(stopInRegion(stops, notes, "a.ts", regions, 0)).toBe(3);
-    expect(stopInRegion(stops, notes, "c.ts", regions, 0)).toBe(-1);
-    expect(stopInRegion([], notes, "a.ts", regions, 0)).toBe(-1);
+  test("tour stops whose note is gone are not numbered, so the numbers stay the sequence's", () => {
+    const { stops } = sidebarLists(notes, [{ kind: "note", note: "gone" }, { kind: "note", note: "a" }], order);
+    expect(stops.map((s) => [s.at, s.note?.id])).toEqual([[0, "a"]]);
   });
 });
 

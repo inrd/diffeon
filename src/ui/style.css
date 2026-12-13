@@ -20,9 +20,21 @@ button { font: inherit; color: inherit; }
 /* Sidebar */
 aside { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
 aside header { padding: 16px 16px 10px; }
+.head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.head-row .ghost { min-height: 26px; min-width: 26px; color: var(--dim); }
 aside h1 { font-size: 22px; font-weight: 300; margin: 0 0 4px; }
 aside header p { margin: 0; font-size: 13px; }
-nav { flex: 1; overflow: auto; padding: 0 8px 12px; min-height: 96px; }
+/* Without a tour the file list is the way through and takes the room; with one it folds (SOL-219). */
+.files-panel { flex: 1; display: flex; flex-direction: column; min-height: 96px; }
+.files-panel.touring { border-top: 1px solid var(--line); }
+.files-panel.folded { flex: none; min-height: 0; }
+nav { flex: 1; overflow: auto; padding: 0 8px 12px; }
+.fold-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; text-align: left;
+  border: 0; background: none; cursor: pointer; padding: 8px 12px; font-size: 13px; font-weight: 600;
+}
+.fold-head .dim { font-weight: 400; font-size: 12px; }
+.fold-head:hover { background: rgba(143, 211, 255, .06); }
 #files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .file > button {
   display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
@@ -44,26 +56,38 @@ nav { flex: 1; overflow: auto; padding: 0 8px 12px; min-height: 96px; }
 }
 .regions button:hover { color: var(--ink); }
 .regions button[aria-current="true"] { color: var(--ink); background: rgba(143, 211, 255, .1); }
-.keys { border-top: 1px solid var(--line); padding: 10px 16px; font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+/* Keyboard help, on `?`. */
+.overlay { position: fixed; inset: 0; background: rgba(4, 16, 30, .6); display: grid; place-items: center; z-index: 10; }
+.keys-box { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; min-width: 300px; box-shadow: 0 8px 32px rgba(0, 0, 0, .5); }
+.keys-box h2 { font-size: 15px; margin: 0 0 10px; }
+.keys-box dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 12px; font-size: 13px; }
+.keys-box dt { color: var(--dim); text-align: right; }
+.keys-box dd { margin: 0; }
 kbd { font: 11px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--ink); }
 
 /* Main */
 main { display: flex; flex-direction: column; min-height: 0; height: 100vh; }
 .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.where { flex: 1 1 260px; display: flex; flex-direction: column; }
+.where { flex: 1 1 160px; display: flex; flex-direction: column; }
 .path { font: 600 14px var(--mono); overflow-wrap: anywhere; }
 .hunk { font: 12px var(--mono); }
 .tabs { display: flex; background: var(--panel); border-radius: 10px; padding: 3px; }
 .tabs button { border: 0; background: none; padding: 0 12px; min-height: 32px; border-radius: 8px; cursor: pointer; color: var(--dim); }
 .tabs button[aria-pressed="true"] { background: var(--line); color: var(--ink); }
 .tabs.off { opacity: .4; }
-.nav { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.nav { display: flex; align-items: center; gap: 6px; font-size: 13px; flex: none; }
+.pos { white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 5ch; text-align: center; }
+/* Play and a thin scrubber share the bar; in classic view the layout tabs take their place. */
+.player { display: flex; align-items: center; gap: 8px; flex: 0 1 220px; }
+.player .ghost { min-height: 28px; min-width: 28px; font-size: 12px; }
+.player input[type="range"] { height: 4px; }
+.quiet { border: 0; background: none; color: var(--dim); cursor: pointer; padding: 0 6px; min-height: 32px; text-decoration: underline dotted; text-underline-offset: 3px; }
+.quiet:hover { color: var(--ink); }
+.quiet:disabled { opacity: .35; cursor: default; }
 .ghost { background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 32px; min-width: 32px; cursor: pointer; }
 .ghost:disabled { opacity: .35; cursor: default; }
 .btn { background: var(--sky); color: #062038; font-weight: 600; border: 0; border-radius: 8px; min-height: 32px; min-width: 92px; cursor: pointer; }
 .btn:disabled { opacity: .35; cursor: default; }
-.player.off { opacity: .4; }
-.scrub { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
 input[type="range"] { flex: 1; accent-color: var(--sky); }
 .workspace { flex: 1; display: flex; min-height: 0; }
 /* The agent's description of the whole changeset, above everything else (SOL-210). */
@@ -86,8 +110,12 @@ input[type="range"] { flex: 1; accent-color: var(--sky); }
 
 /* Review */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.review { border-top: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 8px; max-height: 55vh; overflow: auto; }
-.review h2 { font-size: 13px; font-weight: 600; margin: 0; }
+.review { border-top: 1px solid var(--line); display: grid; max-height: 55vh; overflow: auto; flex: none; }
+.review-line { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 0; }
+.review-line .fold-head { flex: 1; }
+.review-body { display: grid; gap: 8px; padding: 0 12px 10px; }
+.review > .hint { padding: 0 12px 8px; }
+.review > .hint:empty { display: none; }
 .hint { margin: 0; font-size: 12px; }
 #comments { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .comment { background: var(--panel); border-radius: 8px; padding: 6px 8px; font-size: 13px; display: grid; gap: 2px; }
@@ -106,7 +134,7 @@ textarea {
   font: 13px/1.4 var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 8px; padding: 6px 8px; resize: vertical; width: 100%;
 }
-.send { width: 100%; }
+.send { min-width: 72px; }
 .waiting { color: var(--mint); }
 .ghost.text { padding: 0 10px; }
 .composer { display: grid; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--bg); }
@@ -115,11 +143,10 @@ textarea {
 .composer-actions { display: flex; gap: 8px; }
 
 /* Notes */
-.notes-panel { border-top: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 6px; max-height: 32vh; overflow: auto; }
-.notes-head { display: flex; align-items: center; gap: 8px; }
-.notes-head h2 { font-size: 13px; font-weight: 600; margin: 0; flex: 1; }
-.tour { display: flex; align-items: center; gap: 4px; font-size: 12px; }
-.tour .ghost { min-height: 24px; min-width: 24px; }
+.notes-panel { border-top: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 6px; align-content: start; max-height: 32vh; overflow: auto; }
+/* The tour is the way through: it takes the room the file list has without one. */
+.notes-panel.touring { flex: 1; max-height: none; min-height: 0; }
+.notes-panel h2 { font-size: 13px; font-weight: 600; margin: 0; }
 .stops { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .others-title { font-size: 12px; font-weight: 600; color: var(--dim); margin: 6px 0 0; }
 .coverage { margin: 0; font-size: 12px; display: grid; }
@@ -131,7 +158,7 @@ textarea {
 .note-item.current .num { color: var(--mint); }
 .note-item .title, .note-item .meta { grid-column: 2; }
 .note-item button {
-  display: grid; gap: 1px; width: 100%; text-align: left; border: 0; cursor: pointer; font-size: 13px;
+  display: grid; row-gap: 1px; width: 100%; text-align: left; border: 0; cursor: pointer; font-size: 13px;
   background: none; padding: 5px 8px; border-radius: 8px; border-left: 3px solid var(--line);
 }
 .note-item button:hover { background: rgba(94, 230, 168, .06); }

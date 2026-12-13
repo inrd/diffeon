@@ -9,7 +9,8 @@ import type { OpKind } from "../types/ops.ts";
 import type { ChangesetMessage, FocusMessage, NotesMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
 import { carrier, type Carry as Carry } from "../engine/anchors.ts";
 import { carryComments, checkComments, lineLabel, noteFor, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
-import { anchorKey, carryRegion, FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
+import { anchorKey, carryRegion, FileModel, hunkLabel, type View } from "./model.ts";
+import { placeOf, sequence, stepAt, stepKey, stepLabel, type SequenceFile, type Step } from "./sequence.ts";
 import {
   claimLabel,
   coverage,
@@ -21,9 +22,6 @@ import {
   sidebarLists,
   splitRowLines,
   stackTops,
-  stepAnchor,
-  stopInRegion,
-  tourStops,
   unifiedRowLines,
   type RowLines,
   type UncoveredRegion,
@@ -51,8 +49,14 @@ const surface = createSurface(canvas);
 
 const state = {
   files: [] as FileModel[],
-  stops: [] as Stop[],
-  at: 0,
+  /** What is on screen: a file and its region (-1: the file has nothing to morph). */
+  view: null as { file: number; region: number } | null,
+  /** The one way through the change (SOL-219): what j/k and n/p step through. */
+  seq: [] as Step[],
+  /** Position in `seq`; -1 before the first step. */
+  at: -1,
+  /** The view is step `at`. False after browsing somewhere no step shows: the counter says "–". */
+  onStep: false,
   t: 0,
   playing: false,
   last: 0,
@@ -68,8 +72,9 @@ const state = {
   tour: [] as TourStep[],
   /** Bumped whenever notes change, so the inline cards know to rebuild. */
   notesRev: 0,
-  /** Position in tourStops(), -1 before the first `n`. */
-  tourAt: -1,
+  /** The human unfolded the file list while a tour folds it. */
+  filesOpen: false,
+  reviewOpen: false,
   /** The first notes message has arrived: a tour opens on its first stop only then (SOL-209). */
   notesSeen: false,
   /** The tour sits on stop 1 only because the page opened there; a `focus` puts it back before it. */
@@ -141,12 +146,13 @@ function load(msg: ChangesetMessage): void {
   state.loaded = true;
   state.watching = msg.watching === true;
   state.files = msg.files.map((f) => new FileModel(f, anchorsFor(f.ops.path)));
-  state.stops = stops(state.files);
+  rebuildSequence();
   renderHeader(msg);
   restoreDraft();
-  // Opening the page is not browsing: the tour doesn't move here. If the agent gave a tour, the
-  // notes message that follows opens it on its first stop.
-  go(0, true, false);
+  // Until the notes arrive this is every region in file order. If the agent gave a tour, the notes
+  // message that follows opens it on its first stop.
+  if (state.seq.length) step(0);
+  else renderAll();
 }
 
 function renderHeader(msg: ChangesetMessage): void {
@@ -163,7 +169,8 @@ function renderHeader(msg: ChangesetMessage): void {
     del += f.ops.summary.changedLines.deleted;
     ins += f.ops.summary.changedLines.inserted;
   }
-  $("totals").textContent = `${msg.files.length} file${msg.files.length === 1 ? "" : "s"} · ${state.stops.filter((s) => s.region >= 0).length} regions · −${del} +${ins} lines really changed`;
+  const regions = state.files.reduce((n, f) => n + f.regions.length, 0);
+  $("totals").textContent = `${msg.files.length} file${msg.files.length === 1 ? "" : "s"} · ${regions} regions · −${del} +${ins} lines really changed`;
 }
 
 /**
@@ -190,7 +197,6 @@ function update(msg: ChangesetMessage): void {
     return lines ? [{ ...a, lines }] : [];
   });
   state.files = msg.files.map((f) => new FileModel(f, anchorsFor(f.ops.path)));
-  state.stops = stops(state.files);
   const byPath = new Map(state.files.map((f, i) => [f.file.ops.path, i]));
 
   for (const old of prev) {
@@ -204,23 +210,25 @@ function update(msg: ChangesetMessage): void {
   }
 
   // Where to stand now.
-  let at = -1;
+  let view: { file: number; region: number } | null = null;
   let same = false;
   if (was) {
     const path = was.file.file.ops.path;
     const fi = byPath.get(path);
     if (fi !== undefined) {
       const nf = state.files[fi]!;
-      const nk = was.region === null ? -1 : carryRegion(path, was.file.regions[was.region]!, nf.regions, carry);
+      let nk = was.region === null ? -1 : carryRegion(path, was.file.regions[was.region]!, nf.regions, carry);
       same = nk >= 0 || (was.region === null && nf.regions.length === 0);
-      at = state.stops.findIndex((s) => s.file === fi && (nk < 0 || s.region === nk));
       if (!same && was.region !== null && nf.regions.length) {
         const r = was.file.regions[was.region]!;
-        const k = regionFor(nf.regions, "after", r.after.end >= r.after.start ? r.after : { start: r.after.start, end: r.after.start });
-        if (k >= 0) at = state.stops.findIndex((s) => s.file === fi && s.region === k);
+        nk = regionFor(nf.regions, "after", r.after.end >= r.after.start ? r.after : { start: r.after.start, end: r.after.start });
       }
+      view = { file: fi, region: nf.regions.length ? Math.max(0, nk) : -1 };
     }
-    if (at < 0) at = Math.min(state.at, state.stops.length - 1);
+  }
+  if (!view && state.files.length) {
+    const fi = Math.min(was?.fi ?? 0, state.files.length - 1);
+    view = { file: fi, region: state.files[fi]!.regions.length ? 0 : -1 };
   }
 
   const files = state.files.map((m) => m.file.ops);
@@ -237,14 +245,15 @@ function update(msg: ChangesetMessage): void {
   saveDraft();
 
   state.updatedAt = new Date();
+  rebuildSequence(view);
   renderHeader(msg);
   if (same) {
-    state.at = Math.max(0, at);
+    state.view = view;
     // Keep t and playback; frames are a pure function of t, so a running tick just draws the new plan.
     renderAll();
   } else {
     const mark = state.mark;
-    go(Math.max(0, at), false, false);
+    show(view, false);
     state.mark = mark;
     renderAll();
   }
@@ -253,37 +262,72 @@ function update(msg: ChangesetMessage): void {
 // ---- navigation ----
 
 const current = () => {
-  const s = state.stops[state.at];
-  if (!s) return null;
-  const file = state.files[s.file]!;
-  return { s, file, region: s.region >= 0 ? s.region : null };
+  const v = state.view;
+  const file = v ? state.files[v.file] : undefined;
+  if (!v || !file) return null;
+  return { fi: v.file, file, region: v.region >= 0 ? v.region : null };
 };
 
+const seqFiles = (): SequenceFile[] => state.files.map((f) => ({ path: f.file.ops.path, regions: f.regions }));
+const fileIndex = (path: string) => state.files.findIndex((f) => f.file.ops.path === path);
+/** The sequence is the agent's tour (and what it leaves out), not the default walk through every region. */
+const touring = () => state.seq[0]?.kind === "tour";
+
 /**
- * Shows stop `at`. Browsing (`syncTour`) onto a region that holds a tour stop moves the tour to
- * that stop; a region without one leaves the tour where it was.
+ * Rebuilds the sequence after files or notes changed. The counter stays on the same step when it
+ * still exists, else on the step that shows the same region (`view`: where the view is about to be).
  */
-function go(at: number, autoplay: boolean, syncTour = true): void {
-  if (!state.stops.length) {
-    renderAll();
-    return;
+function rebuildSequence(view = state.view): void {
+  const was = state.onStep ? state.seq[state.at] : undefined;
+  state.seq = sequence(seqFiles(), state.notes, state.tour, uncovered());
+  let at = was ? state.seq.findIndex((s) => stepKey(s) === stepKey(was)) : -1;
+  if (at < 0 && was && view) {
+    const f = state.files[view.file];
+    if (f) at = stepAt(state.seq, seqFiles(), state.notes, f.file.ops.path, view.region);
   }
-  state.at = Math.max(0, Math.min(state.stops.length - 1, at));
-  const s = state.stops[state.at]!;
-  if (syncTour && s.region >= 0) {
-    const f = state.files[s.file]!;
-    const stops = tourStops(state.notes, state.tour, fileOrder());
-    let k = stopInRegion(stops, state.notes, f.file.ops.path, f.regions, s.region);
-    // Past the tour come the regions it leaves out: browsing onto one moves there too.
-    if (k < 0 && stops.length) {
-      const u = uncovered().findIndex((r) => r.file === f.file.ops.path && r.region === s.region);
-      if (u >= 0) k = stops.length + u;
-    }
-    if (k >= 0) {
-      state.tourAt = k;
-      state.tourAuto = false;
-    }
+  if (at >= 0) state.at = at;
+  else {
+    state.onStep = false;
+    state.at = Math.min(state.at, state.seq.length - 1);
   }
+}
+
+/** Shows step `at` of the sequence: its region, and the lines it points at. */
+function step(at: number): void {
+  if (!state.seq.length) return;
+  at = Math.max(0, Math.min(state.seq.length - 1, at));
+  const p = placeOf(state.seq[at]!, seqFiles(), state.notes);
+  const fi = p ? fileIndex(p.file) : -1;
+  if (!p || fi < 0) return;
+  state.at = at;
+  state.onStep = true;
+  state.tourAuto = false;
+  if (p.anchor) showAnchor({ file: p.file, ...p.anchor }, p.note);
+  else show({ file: fi, region: p.region }, true);
+}
+
+const next = () => step(state.at + 1);
+/** Back one step; after browsing off the sequence, back to the step you left. */
+const prev = () => step(state.onStep ? state.at - 1 : Math.max(0, state.at));
+
+/**
+ * Browsing to a region outside the sequence's order (file list, comments, notes, focus): the
+ * counter moves to the step that shows it, or says "–" when none does; j/k then go on from the step
+ * you left.
+ */
+function sync(file: number, region: number): void {
+  const f = state.files[file];
+  const k = f ? stepAt(state.seq, seqFiles(), state.notes, f.file.ops.path, region) : -1;
+  if (k >= 0) {
+    state.at = k;
+    state.onStep = true;
+    state.tourAuto = false;
+  } else state.onStep = false;
+}
+
+/** Shows a region (or a file with none), from the top, at t = 0. */
+function show(view: { file: number; region: number } | null, autoplay: boolean): void {
+  state.view = view;
   state.mark = null;
   state.activeNote = null;
   state.t = 0;
@@ -291,12 +335,16 @@ function go(at: number, autoplay: boolean, syncTour = true): void {
   stage.scrollTo(0, 0);
   renderAll();
   const c = current();
-  if (autoplay && c?.region !== null && c && c.file.view(c.region!) === "morph" && !reducedMotion.matches) setPlaying(true);
+  if (autoplay && c && c.region !== null && c.file.view(c.region) === "morph" && !reducedMotion.matches) setPlaying(true);
 }
 
-function goFile(file: number): void {
-  const at = state.stops.findIndex((s) => s.file === file);
-  if (at >= 0) go(at, true);
+/** Browses to a region of a file (its first, when `region` is left out). */
+function jump(file: number, region?: number, autoplay = true): void {
+  const f = state.files[file];
+  if (!f) return;
+  const r = f.regions.length ? Math.max(0, Math.min(f.regions.length - 1, region ?? 0)) : -1;
+  sync(file, r);
+  show({ file, region: r }, autoplay);
 }
 
 function toggleView(): void {
@@ -329,7 +377,7 @@ function setPlaying(p: boolean): void {
     state.t = 0;
   }
   state.playing = p;
-  $("play").textContent = p ? "❚❚ Pause" : state.t >= 1 ? "↺ Replay" : "▶ Play";
+  playLabel(p);
   if (p) {
     state.last = performance.now();
     requestAnimationFrame(tick);
@@ -349,7 +397,15 @@ function scrub(t: number): void {
   setPlaying(false);
   state.t = Math.max(0, Math.min(1, t));
   draw();
-  $("play").textContent = state.t >= 1 ? "↺ Replay" : "▶ Play";
+  playLabel(false);
+}
+
+function playLabel(playing: boolean): void {
+  const [text, label] = playing ? ["❚❚", "Pause"] : state.t >= 1 ? ["↺", "Replay"] : ["▶", "Play"];
+  const b = $("play");
+  b.textContent = text;
+  b.title = `${label} (Space)`;
+  b.setAttribute("aria-label", label);
 }
 
 // ---- rendering ----
@@ -373,6 +429,17 @@ const CHIP_KINDS: Array<[OpKind, string]> = [
 
 function renderSidebar(): void {
   const c = current();
+  // With a tour, its stops name the files: the list folds to one line until opened.
+  const folds = touring();
+  const open = !folds || state.filesOpen;
+  $("filesToggle").hidden = !folds;
+  $("filesToggle").setAttribute("aria-expanded", String(open));
+  $("filesCount").textContent = `· ${state.files.length}`;
+  $("filesHint").textContent = open ? "Hide" : "Show";
+  $("filesNav").hidden = !open;
+  // Folded it takes one line; opened next to a tour, the two share the room.
+  $("filesPanel").classList.toggle("touring", folds);
+  $("filesPanel").classList.toggle("folded", !open);
   const list = $("files");
   list.replaceChildren();
   state.files.forEach((f, i) => {
@@ -391,32 +458,39 @@ function renderSidebar(): void {
     if (o.status === "binary") chips.append("binary");
     else if (o.oldPath) chips.append(h("span", { textContent: `from ${o.oldPath}` }));
     if (!chips.childNodes.length) chips.append("no content change");
-    const isCur = c?.s.file === i;
-    const btn = h("button", { onclick: () => goFile(i) }, name, chips);
+    const isCur = c?.fi === i;
+    const btn = h("button", { onclick: () => jump(i) }, name, chips);
     const li = h("li", { className: `file${isCur ? " current" : ""}` }, btn);
     if (isCur && f.regions.length > 1) {
       const regions = h("ul", { className: "regions" });
       f.regions.forEach((r, k) => {
-        const b = h("button", { textContent: hunkLabel(r), onclick: () => go(state.stops.findIndex((s) => s.file === i && s.region === k), true) });
+        const b = h("button", { textContent: hunkLabel(r), onclick: () => jump(i, k) });
         b.setAttribute("aria-current", String(c.region === k));
         regions.append(h("li", {}, b));
       });
       li.append(regions);
     }
     list.append(li);
-    if (isCur) li.scrollIntoView({ block: "nearest" });
+    if (isCur && open) li.scrollIntoView({ block: "nearest" });
   });
 }
 
 function renderBar(): void {
   const c = current();
   const pressed = (id: string, on: boolean) => $(id).setAttribute("aria-pressed", String(on));
-  $<HTMLButtonElement>("prev").disabled = state.at <= 0;
-  $<HTMLButtonElement>("next").disabled = state.at >= state.stops.length - 1;
-  $("pos").textContent = state.stops.length ? `${state.at + 1} / ${state.stops.length}` : "";
-  // Why a region is classic by default lives in the Classic button's tooltip, not on screen.
-  $("vClassic").title = "Classic diff (c)";
+  // One counter for the whole sequence; "–" after browsing somewhere no step shows.
+  const n = state.seq.length;
+  const here = state.onStep ? state.seq[state.at] : undefined;
+  $<HTMLButtonElement>("prev").disabled = (state.onStep ? state.at - 1 : state.at) < 0;
+  $<HTMLButtonElement>("next").disabled = state.at + 1 >= n;
+  $("posLabel").textContent = stepLabel(here);
+  $("posNum").textContent = n ? `${here ? state.at + 1 : "–"} / ${n}` : "";
+  const after = state.seq[state.at + 1];
+  $("next").title = after?.kind === "uncovered" && here?.kind === "tour" ? "Next: changes no note covers (j / n)" : "Next (j / n)";
   if (!c) {
+    $("player").hidden = true;
+    $("layoutTabs").hidden = true;
+    $<HTMLButtonElement>("viewToggle").disabled = true;
     $<HTMLButtonElement>("comment").disabled = true;
     $("path").textContent = state.files.length ? "" : "No changes";
     $("hunk").textContent = "";
@@ -424,6 +498,12 @@ function renderBar(): void {
   }
   const o = c.file.file.ops;
   $("path").textContent = o.oldPath ? `${o.oldPath} → ${o.path}` : o.path;
+  // The view toggle names the view it switches to; why a region is classic by default is its tooltip.
+  const view = c.region === null ? null : c.file.view(c.region);
+  const toggle = $<HTMLButtonElement>("viewToggle");
+  toggle.disabled = view === null;
+  toggle.textContent = view === "classic" ? "Morph" : "Classic";
+  toggle.title = view === "classic" ? "Show the morph (c)" : "Show the classic diff (c)";
   if (c.region === null) {
     $("hunk").textContent = "";
   } else {
@@ -432,21 +512,17 @@ function renderBar(): void {
       ? `whole file · ${o.before.lines} → ${o.after.lines} lines`
       : `${hunkLabel(r)} · region ${c.region + 1} of ${c.file.regions.length}`;
     const reason = c.file.classicReason(c.region);
-    if (reason) {
+    if (reason && view === "classic" && !c.file.override.has(c.region)) {
       const why = reason === "added-removed" ? "only adds or removes lines" : "is mostly rewritten";
-      $("vClassic").title = `Classic by default: this region ${why} (c)`;
+      toggle.title = `Classic by default: this region ${why}. Show the morph (c)`;
     }
   }
-  const view = c.region === null ? null : c.file.view(c.region);
-  pressed("vMorph", view === "morph");
-  pressed("vClassic", view === "classic");
   pressed("lUnified", state.layout === "unified");
   pressed("lSplit", state.layout === "split");
-  $("layoutTabs").classList.toggle("off", view !== "classic");
-  $("player").classList.toggle("off", view !== "morph");
-  $<HTMLButtonElement>("play").disabled = view !== "morph";
+  // Play and scrub only for the morph; unified/split only for the classic view, in the same place.
+  $("player").hidden = view !== "morph";
+  $("layoutTabs").hidden = view !== "classic";
   $<HTMLButtonElement>("comment").disabled = c.region === null;
-  slider.disabled = view !== "morph";
 }
 
 function draw(): void {
@@ -674,8 +750,7 @@ function showComment(c: ReviewComment): void {
   if (fi < 0) return;
   const regions = state.files[fi]!.regions;
   const k = regions.findIndex((r) => r[c.side].start <= c.lines.end && r[c.side].end >= c.lines.start);
-  const at = state.stops.findIndex((s) => s.file === fi && (k < 0 || s.region === k));
-  if (at >= 0) go(at, false);
+  jump(fi, k, false);
   // Show the side the comment is on.
   if (k >= 0 && state.files[fi]!.view(k) === "morph") scrub(c.side === "before" ? 0 : 1);
 }
@@ -711,8 +786,15 @@ function renderReview(): void {
     li.append(h("div", { className: "body", textContent: c.body }));
     list.append(li);
   });
-  $("count").textContent = state.comments.length ? `· ${state.comments.length}` : "";
-  $("noComments").hidden = state.comments.length > 0;
+  // Folded, the review is one line: "Review · Approve · 2 comments", and Send.
+  const n = state.comments.length;
+  const v = verdict();
+  const parts = [v === "approve" ? "Approve" : v === "changes_requested" ? "Changes requested" : "", n ? `${n} comment${n === 1 ? "" : "s"}` : ""].filter(Boolean);
+  $("count").textContent = parts.length ? `· ${parts.join(" · ")}` : "";
+  $("reviewBody").hidden = !state.reviewOpen;
+  $("reviewToggle").setAttribute("aria-expanded", String(state.reviewOpen));
+  $("reviewHint").textContent = state.reviewOpen ? "Hide" : "Open";
+  $("noComments").hidden = n > 0;
   // An empty changeset (watch mode: everything reverted) can still have comments to send.
   $<HTMLButtonElement>("send").disabled = !state.connected || (state.files.length === 0 && state.comments.length === 0);
 }
@@ -728,6 +810,7 @@ function setWaiting(agents: number): void {
 function sendReview(): void {
   if (!state.ws || !state.connected) return;
   const review: ReviewDraft = { verdict: verdict(), summary: $<HTMLTextAreaElement>("summary").value, comments: state.comments };
+  $<HTMLButtonElement>("send").title = "";
   const msg: SendReviewMessage = { version: 1, type: "review", review };
   $<HTMLButtonElement>("send").disabled = true;
   state.ws.send(JSON.stringify(msg));
@@ -805,13 +888,12 @@ function reanchor(): void {
     return nf;
   });
   if (!changed) return;
-  state.stops = stops(state.files);
-  if (!was) return;
-  const fi = was.s.file;
-  const nf = state.files[fi]!;
-  const nk = was.region === null ? -1 : carryRegion(nf.file.ops.path, was.file.regions[was.region]!, nf.regions, keep);
-  const at = state.stops.findIndex((s) => s.file === fi && (nk < 0 || s.region === nk));
-  state.at = Math.max(0, at);
+  if (was) {
+    const nf = state.files[was.fi]!;
+    const nk = was.region === null ? -1 : carryRegion(nf.file.ops.path, was.file.regions[was.region]!, nf.regions, keep);
+    state.view = { file: was.fi, region: nf.regions.length ? Math.max(0, nk) : -1 };
+  }
+  rebuildSequence();
   renderAll();
 }
 
@@ -821,7 +903,7 @@ function setNotes(msg: NotesMessage): void {
   renderAbout(msg.title, msg.description);
   state.notesRev++;
   reanchor();
-  state.tourAt = Math.min(state.tourAt, tourLength() - 1);
+  rebuildSequence();
   if (state.activeNote && state.notes.find((n) => n.id === state.activeNote)?.outdated) state.activeNote = null;
   if (msg.added) {
     state.fresh = msg.added;
@@ -837,11 +919,11 @@ function setNotes(msg: NotesMessage): void {
   // wins): a session with a tour opens on its first stop.
   const first = !state.notesSeen;
   state.notesSeen = true;
-  if (first && state.tour.length && state.tourAt < 0 && tourStops(state.notes, state.tour, fileOrder()).length) {
-    tourGo(0);
+  if (first && touring()) {
+    step(0);
     state.tourAuto = true;
   }
-  renderNotes();
+  renderAll();
   // Comments show the title of the note they answer: a restored draft gets it once notes arrive.
   renderReview();
   draw();
@@ -888,11 +970,9 @@ function showAnchor(a: Anchor, note?: string): void {
   if (fi < 0) return;
   const f = state.files[fi]!;
   const k = regionFor(f.regions, a.side, a.lines);
-  const at = state.stops.findIndex((s) => s.file === fi && (k < 0 || s.region === k));
-  if (at < 0) return;
   const morph = k >= 0 && f.view(k) === "morph";
   // After-side anchors play the morph to its end, where they are; before-side ones stay at t = 0.
-  go(at, morph && a.side === "after", false);
+  show({ file: fi, region: k }, morph && a.side === "after");
   if (morph && a.side === "after" && !state.playing) scrub(1);
   state.mark = a;
   state.activeNote = note ?? null;
@@ -919,44 +999,33 @@ function coverageNow() {
 }
 const uncovered = () => coverageNow().uncovered;
 
-/** Stops `n` / `p` step through: the tour (or the notes), then the regions with changes it leaves out. */
-function tourLength(): number {
-  const n = tourStops(state.notes, state.tour, fileOrder()).length;
-  return n ? n + uncovered().length : 0;
-}
-
-function tourGo(i: number): void {
-  const stops = tourStops(state.notes, state.tour, fileOrder());
-  if (!stops.length) return;
-  const extra = uncovered();
-  state.tourAuto = false;
-  state.tourAt = Math.max(0, Math.min(stops.length + extra.length - 1, i));
-  if (state.tourAt >= stops.length) return showUncovered(extra[state.tourAt - stops.length]!);
-  const a = stepAnchor(stops[state.tourAt]!, state.notes);
-  if (a) showAnchor(a, a.note?.id);
-  else renderNotes();
-}
-
-/** Shows a region the tour leaves out, at its first uncovered change. */
-function showUncovered(u: UncoveredRegion): void {
-  const o = u.ops[0]!;
-  showAnchor({ file: u.file, side: o.side, lines: o.lines });
+/** Shows a note from the sidebar or the lane, off the sequence unless a step shows its region. */
+function showNote(n: Note): void {
+  const fi = fileIndex(n.file);
+  if (fi < 0) return;
+  sync(fi, regionFor(state.files[fi]!.regions, n.side, n.lines));
+  showAnchor(n, n.id);
 }
 
 function focusOn(m: FocusMessage): void {
   // Focus replaces the tour's automatic opening: the human hasn't seen stop 1 yet, so `n` shows it.
-  if (state.tourAuto) {
-    state.tourAuto = false;
-    state.tourAt = -1;
-  }
+  const restart = state.tourAuto;
+  const fi = fileIndex(m.file);
+  if (fi < 0) return;
   if (m.line !== undefined) {
     const a = { file: m.file, side: m.side, lines: { start: m.line, end: m.line } };
     state.focused.push(a);
     reanchor();
-    return showAnchor(a);
+    sync(fi, regionFor(state.files[fi]!.regions, a.side, a.lines));
+    showAnchor(a);
+  } else jump(fi);
+  if (restart) {
+    state.tourAuto = false;
+    state.at = -1;
+    state.onStep = false;
+    renderBar();
+    renderNotes();
   }
-  const fi = state.files.findIndex((f) => f.file.ops.path === m.file);
-  if (fi >= 0) goFile(fi);
 }
 
 /** Appends `text` as a safe subset of markdown (no HTML is ever parsed). */
@@ -971,23 +1040,16 @@ function renderNotes(): void {
   const panel = $("notesPanel");
   // The lane is there whenever the session has notes, so the code width doesn't jump between regions.
   $("lane").hidden = state.notes.length === 0;
-  const stops = tourStops(state.notes, state.tour, fileOrder());
   panel.hidden = state.notes.length === 0 && state.tour.length === 0;
-  $("notesCount").textContent = state.notes.length ? `· ${state.notes.length}` : "";
-  const cov = coverageNow();
-  const extra = stops.length ? cov.uncovered : [];
-  const beyond = stops.length > 0 && state.tourAt >= stops.length;
-  $("tourLabel").textContent = beyond ? "Not covered" : state.tour.length ? "Tour" : "Notes";
-  $("tourPos").textContent = beyond
-    ? `${state.tourAt - stops.length + 1} / ${extra.length}`
-    : stops.length
-      ? `${state.tourAt >= 0 ? state.tourAt + 1 : "–"} / ${stops.length}`
-      : "";
-  $<HTMLButtonElement>("tourPrev").disabled = state.tourAt <= 0;
-  $<HTMLButtonElement>("tourNext").disabled = state.tourAt >= stops.length + extra.length - 1;
-  $("tourNext").title = state.tourAt >= stops.length - 1 && extra.length ? "Next: changes no note covers (n)" : "Next stop (n)";
-  // The numbered list is exactly what n / p step through; notes the tour skips come after it.
   const { stops: entries, others, outdated } = sidebarLists(state.notes, state.tour, fileOrder());
+  const tour = touring();
+  panel.classList.toggle("touring", tour);
+  $("notesTitle").firstChild!.textContent = tour ? "Tour " : "Agent notes ";
+  $("notesCount").textContent = tour ? `· ${entries.length} stop${entries.length === 1 ? "" : "s"}` : state.notes.length ? `· ${state.notes.length}` : "";
+  const cov = coverageNow();
+  const extra = tour ? cov.uncovered : [];
+  // The numbered list is the start of the sequence; its numbers are the counter's.
+  const isCurrent = (at: number) => state.onStep && state.at === at;
   const item = (opts: { num: string | null; title: Node; meta: string; current: boolean; fresh: boolean; onclick: () => void; note?: Note }) => {
     const cls = ["note-item", opts.current ? "current" : "", opts.fresh ? "fresh" : ""].filter(Boolean).join(" ");
     const btn = h("button", { onclick: opts.onclick });
@@ -1003,11 +1065,11 @@ function renderNotes(): void {
   const noteMeta = (n: Note) => `${n.file} · ${rangeLabel(n.side, n.lines)}${n.author ? ` · ${n.author}` : ""}`;
   $("notes").replaceChildren(
     ...entries.map((e) => {
-      const current = e.at === state.tourAt;
+      const current = isCurrent(e.at);
       if (e.note)
-        return item({ num: String(e.at + 1), title: markdown(h("span", { className: "title" }), noteTitle(e.note)), meta: noteMeta(e.note), current, fresh: e.note.id === state.fresh, onclick: () => tourGo(e.at), note: e.note });
+        return item({ num: String(e.at + 1), title: markdown(h("span", { className: "title" }), noteTitle(e.note)), meta: noteMeta(e.note), current, fresh: e.note.id === state.fresh, onclick: () => step(e.at), note: e.note });
       const s = e.step as Extract<TourStep, { kind: "op" }>;
-      return item({ num: String(e.at + 1), title: h("span", { className: "title", textContent: opLabel(s) }), meta: `${s.file} · ${rangeLabel(s.side, s.lines)}`, current, fresh: false, onclick: () => tourGo(e.at) });
+      return item({ num: String(e.at + 1), title: h("span", { className: "title", textContent: opLabel(s) }), meta: `${s.file} · ${rangeLabel(s.side, s.lines)}`, current, fresh: false, onclick: () => step(e.at) });
     }),
   );
   $("outdatedTitle").hidden = outdated.length === 0;
@@ -1021,18 +1083,18 @@ function renderNotes(): void {
       return li;
     }),
   );
-  renderCoverage(cov.files, extra, stops.length);
+  renderCoverage(cov.files, extra, tour ? entries.length : 0);
   $("othersTitle").hidden = others.length === 0;
   $("otherNotes").replaceChildren(
     ...others.map((n) =>
-      item({ num: null, title: markdown(h("span", { className: "title" }), noteTitle(n)), meta: noteMeta(n), current: n.id === state.activeNote, fresh: n.id === state.fresh, onclick: () => showAnchor(n, n.id), note: n }),
+      item({ num: null, title: markdown(h("span", { className: "title" }), noteTitle(n)), meta: noteMeta(n), current: n.id === state.activeNote, fresh: n.id === state.fresh, onclick: () => showNote(n), note: n }),
     ),
   );
 }
 
 /**
- * The changes no note or tour stop touches, by region, after the tour: `n` past the last stop
- * steps through them. Says so when every change is covered.
+ * The changes no note or tour stop touches, by region, after the tour: the steps past the last stop
+ * go through them, numbered on from it. Says so when every change is covered.
  */
 function renderCoverage(files: Array<{ file: string; total: number; covered: number }>, extra: UncoveredRegion[], tourLen: number): void {
   const show = tourLen > 0 && files.length > 0;
@@ -1055,10 +1117,10 @@ function renderCoverage(files: Array<{ file: string; total: number; covered: num
       const region = f?.regions[u.region];
       const ops = u.ops.slice(0, 3).map((o) => `${o.kind} ${o.side === "before" ? "before " : ""}${o.lines.start === o.lines.end ? `L${o.lines.start}` : `L${o.lines.start}–${o.lines.end}`}`);
       if (u.ops.length > 3) ops.push(`${u.ops.length - 3} more`);
-      const current = at === state.tourAt;
-      const btn = h("button", { onclick: () => tourGo(at) });
+      const current = state.onStep && state.at === at;
+      const btn = h("button", { onclick: () => step(at) });
       btn.append(
-        h("span", { className: "num", textContent: "·" }),
+        h("span", { className: "num", textContent: String(at + 1) }),
         h("span", { className: "title", textContent: ops.join(", ") }),
         h("span", { className: "meta", textContent: `${u.file}${region ? ` · ${hunkLabel(region)}` : ""}` }),
       );
@@ -1143,24 +1205,39 @@ function toggleCard(id: string): void {
 
 // ---- events ----
 
-const setView = (v: View) => {
-  const c = current();
-  if (c && c.region !== null && c.file.view(c.region) !== v) toggleView();
-};
-$("vMorph").onclick = () => setView("morph");
-$("vClassic").onclick = () => setView("classic");
+$("viewToggle").onclick = toggleView;
 $("lUnified").onclick = () => setLayout("unified");
 $("lSplit").onclick = () => setLayout("split");
-$("prev").onclick = () => go(state.at - 1, true);
-$("next").onclick = () => go(state.at + 1, true);
+$("prev").onclick = prev;
+$("next").onclick = next;
 $("play").onclick = () => setPlaying(!state.playing);
 $("comment").onclick = commentOnRegion;
 $("send").onclick = sendReview;
-$("tourPrev").onclick = () => tourGo(state.tourAt - 1);
 $("aboutToggle").onclick = () => setAboutOpen($("aboutToggle").getAttribute("aria-expanded") !== "true");
-$("tourNext").onclick = () => tourGo(state.tourAt + 1);
+$("filesToggle").onclick = () => {
+  state.filesOpen = !state.filesOpen;
+  renderSidebar();
+};
+$("reviewToggle").onclick = () => {
+  state.reviewOpen = !state.reviewOpen;
+  renderReview();
+};
+$("keysButton").onclick = () => toggleKeys();
+$("keys").onclick = (e) => {
+  if (e.target === $("keys")) toggleKeys(false);
+};
 $("summary").addEventListener("input", saveDraft);
-for (const el of document.querySelectorAll<HTMLInputElement>('input[name="verdict"]')) el.addEventListener("change", saveDraft);
+for (const el of document.querySelectorAll<HTMLInputElement>('input[name="verdict"]'))
+  el.addEventListener("change", () => {
+    saveDraft();
+    renderReview();
+  });
+
+/** The keyboard help, on `?` (the keys used to be a footer on the sidebar). */
+function toggleKeys(open = $("keys").hidden): void {
+  $("keys").hidden = !open;
+  if (open) $("keysButton").blur();
+}
 $<HTMLFormElement>("composer").onsubmit = (e) => {
   e.preventDefault();
   addComment();
@@ -1199,12 +1276,24 @@ document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const target = e.target as HTMLElement | null;
   if (target && (target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && target !== slider))) return;
+  if (!$("keys").hidden) {
+    if (e.key === "Escape" || e.key === "?") {
+      toggleKeys(false);
+      e.preventDefault();
+    }
+    return;
+  }
   switch (e.key) {
     case "j":
-      go(state.at + 1, true);
+    case "n":
+      next();
       break;
     case "k":
-      go(state.at - 1, true);
+    case "p":
+      prev();
+      break;
+    case "?":
+      toggleKeys(true);
       break;
     case " ":
       setPlaying(!state.playing);
@@ -1223,12 +1312,6 @@ document.addEventListener("keydown", (e) => {
       break;
     case "m":
       commentOnRegion();
-      break;
-    case "n":
-      tourGo(state.tourAt + 1);
-      break;
-    case "p":
-      tourGo(state.tourAt - 1);
       break;
     case "Escape":
       if (!state.selection) return;

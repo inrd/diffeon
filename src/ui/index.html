@@ -7,56 +7,69 @@
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<aside id="sidebar" aria-label="Changed files">
+<aside id="sidebar" aria-label="Review">
   <header>
-    <h1>diffeon</h1>
+    <div class="head-row">
+      <h1>diffeon</h1>
+      <button id="keysButton" class="ghost" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-controls="keys">?</button>
+    </div>
     <p id="source" class="dim">connecting…</p>
     <p id="totals" class="dim"></p>
   </header>
-  <nav><ul id="files"></ul></nav>
   <section id="notesPanel" class="notes-panel" aria-labelledby="notesTitle" hidden>
-    <div class="notes-head">
-      <h2 id="notesTitle">Agent notes <span id="notesCount" class="dim"></span></h2>
-      <div class="tour" role="group" aria-label="Tour">
-        <span id="tourLabel" class="dim">Tour</span>
-        <button id="tourPrev" class="ghost" title="Previous stop (p)" aria-label="Previous tour stop">‹</button>
-        <span id="tourPos" class="dim"></span>
-        <button id="tourNext" class="ghost" title="Next stop (n)" aria-label="Next tour stop">›</button>
-      </div>
-    </div>
+    <h2 id="notesTitle">Agent notes <span id="notesCount" class="dim"></span></h2>
     <ol id="notes" class="stops"></ol>
-    <h3 id="othersTitle" class="others-title" hidden>Other notes</h3>
-    <ul id="otherNotes" class="stops"></ul>
-    <h3 id="uncoveredTitle" class="others-title" hidden title="Changes no note or tour stop touches; n continues into them after the last stop">Not covered by notes</h3>
+    <h3 id="uncoveredTitle" class="others-title" hidden title="Changes no note or tour stop touches; the steps after the tour go through them">Not covered by notes</h3>
     <p id="coverageSummary" class="dim coverage" hidden></p>
     <ul id="uncovered" class="stops"></ul>
+    <h3 id="othersTitle" class="others-title" hidden>Other notes</h3>
+    <ul id="otherNotes" class="stops"></ul>
     <h3 id="outdatedTitle" class="others-title" hidden title="Watch mode: the code these notes were about changed">Outdated notes</h3>
     <ul id="outdatedNotes" class="stops"></ul>
   </section>
-  <section id="review" class="review" aria-labelledby="reviewTitle">
-    <h2 id="reviewTitle">Review <span id="count" class="dim"></span></h2>
-    <ul id="comments"></ul>
-    <p id="noComments" class="dim hint">Click a line to comment on it (shift-click extends), or press <kbd>m</kbd> to comment on the region.</p>
-    <fieldset class="verdict">
-      <legend class="sr">Verdict</legend>
-      <label><input type="radio" name="verdict" value="none" checked> Comment</label>
-      <label><input type="radio" name="verdict" value="approve"> Approve</label>
-      <label><input type="radio" name="verdict" value="changes_requested"> Request changes</label>
-    </fieldset>
-    <textarea id="summary" rows="3" placeholder="Overall comment for the agent (optional)" aria-label="Overall comment"></textarea>
-    <button id="send" class="btn send">Send to agent</button>
-    <p id="sendState" class="dim hint" role="status"></p>
+  <section id="filesPanel" class="files-panel" aria-label="Changed files">
+    <button id="filesToggle" class="fold-head" aria-expanded="true" aria-controls="filesNav" hidden>
+      <span>Files <span id="filesCount" class="dim"></span></span><span id="filesHint" class="dim"></span>
+    </button>
+    <nav id="filesNav"><ul id="files"></ul></nav>
   </section>
-  <footer class="keys">
-    <span><kbd>j</kbd>/<kbd>k</kbd> next/prev region</span>
-    <span><kbd>Space</kbd> play</span>
-    <span><kbd>←</kbd>/<kbd>→</kbd> scrub</span>
-    <span><kbd>c</kbd> morph/classic</span>
-    <span><kbd>s</kbd> unified/split</span>
-    <span><kbd>m</kbd> comment</span>
-    <span><kbd>n</kbd>/<kbd>p</kbd> tour</span>
-  </footer>
+  <section id="review" class="review" aria-label="Review">
+    <div class="review-line">
+      <button id="reviewToggle" class="fold-head" aria-expanded="false" aria-controls="reviewBody">
+        <span>Review <span id="count" class="dim"></span></span><span id="reviewHint" class="dim">Open</span>
+      </button>
+      <button id="send" class="btn send">Send</button>
+    </div>
+    <p id="sendState" class="dim hint" role="status"></p>
+    <div id="reviewBody" class="review-body" hidden>
+      <ul id="comments"></ul>
+      <p id="noComments" class="dim hint">Click a line to comment on it (shift-click extends), or press <kbd>m</kbd> to comment on the change.</p>
+      <fieldset class="verdict">
+        <legend class="sr">Verdict</legend>
+        <label><input type="radio" name="verdict" value="none" checked> Comment</label>
+        <label><input type="radio" name="verdict" value="approve"> Approve</label>
+        <label><input type="radio" name="verdict" value="changes_requested"> Request changes</label>
+      </fieldset>
+      <textarea id="summary" rows="3" placeholder="Overall comment for the agent (optional)" aria-label="Overall comment"></textarea>
+    </div>
+  </section>
 </aside>
+<div id="keys" class="overlay" role="dialog" aria-modal="true" aria-labelledby="keysTitle" hidden>
+  <div class="keys-box">
+    <h2 id="keysTitle">Keys</h2>
+    <dl>
+      <dt><kbd>j</kbd> <kbd>k</kbd> · <kbd>n</kbd> <kbd>p</kbd></dt><dd>next / previous step</dd>
+      <dt><kbd>Space</kbd></dt><dd>play the morph</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>scrub</dd>
+      <dt><kbd>c</kbd></dt><dd>morph / classic diff</dd>
+      <dt><kbd>s</kbd></dt><dd>unified / split (classic)</dd>
+      <dt><kbd>m</kbd></dt><dd>comment on the change</dd>
+      <dt>click, shift-click</dt><dd>comment on lines</dd>
+      <dt><kbd>?</kbd></dt><dd>this help</dd>
+    </dl>
+    <p class="dim hint"><kbd>?</kbd> or <kbd>Esc</kbd> to close</p>
+  </div>
+</div>
 <main>
   <section id="about" class="about" aria-labelledby="aboutTitle" hidden>
     <button id="aboutToggle" class="about-head" aria-expanded="true" aria-controls="aboutBody">
@@ -65,28 +78,25 @@
     <div id="aboutBody" class="about-body"></div>
   </section>
   <div class="bar">
+    <div class="nav" role="group" aria-label="Steps">
+      <button id="prev" class="ghost" title="Previous (k / p)" aria-label="Previous step">‹</button>
+      <span id="pos" class="pos"><span id="posLabel" class="dim"></span> <span id="posNum"></span></span>
+      <button id="next" class="ghost" title="Next (j / n)" aria-label="Next step">›</button>
+    </div>
     <div class="where">
       <span id="path" class="path"></span>
       <span id="hunk" class="hunk dim"></span>
     </div>
-    <div class="tabs" role="group" aria-label="View">
-      <button id="vMorph" aria-pressed="true" title="Animated morph (c)">Morph</button>
-      <button id="vClassic" aria-pressed="false" title="Classic diff (c)">Classic</button>
+    <div id="player" class="player">
+      <button class="ghost" id="play" title="Play (Space)" aria-label="Play">▶</button>
+      <input id="t" type="range" min="0" max="1000" value="0" aria-label="Timeline from before to after" title="before → after (← / →)">
     </div>
-    <div class="tabs" role="group" aria-label="Classic layout" id="layoutTabs">
-      <button id="lUnified" aria-pressed="true">Unified</button>
-      <button id="lSplit" aria-pressed="false">Split</button>
+    <div class="tabs" role="group" aria-label="Classic layout" id="layoutTabs" hidden>
+      <button id="lUnified" aria-pressed="true" title="Unified (s)">Unified</button>
+      <button id="lSplit" aria-pressed="false" title="Split (s)">Split</button>
     </div>
-    <button id="comment" class="ghost text" title="Comment on this region (m)">Comment</button>
-    <div class="nav">
-      <button id="prev" class="ghost" title="Previous region (k)" aria-label="Previous region">↑</button>
-      <span id="pos" class="dim"></span>
-      <button id="next" class="ghost" title="Next region (j)" aria-label="Next region">↓</button>
-    </div>
-  </div>
-  <div class="bar player" id="player">
-    <button class="btn" id="play">▶ Play</button>
-    <label class="scrub"><span>before</span><input id="t" type="range" min="0" max="1000" value="0" aria-label="Timeline from before to after"><span>after</span></label>
+    <button id="viewToggle" class="quiet" title="Classic diff (c)">Classic</button>
+    <button id="comment" class="ghost text" title="Comment on this change (m)">Comment</button>
   </div>
   <div class="workspace">
     <div id="stage" class="stage" tabindex="-1">

@@ -158,11 +158,11 @@ try {
   });
   await cdp.send("Page.startScreencast", { format: "png", maxWidth: WIDTH * 2, maxHeight: HEIGHT * 2, everyNthFrame: 1 });
 
-  // The whole-file morph first, then the agent's tour, one stop at a time.
+  // The page opens on the tour's first stop; replay it, then step through the rest.
   await page.keyboard.press("j");
   await page.keyboard.press("k");
-  await page.waitForTimeout(3400);
-  for (let i = 0; i < NOTES.tour.length; i++) {
+  await page.waitForTimeout(3600);
+  for (let i = 1; i < NOTES.tour.length; i++) {
     await page.keyboard.press("n");
     await page.waitForTimeout(3600);
   }

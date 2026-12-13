@@ -67,11 +67,10 @@ export function regionFor(regions: readonly Region[], side: Side, lines: LineRan
 }
 
 /**
- * What `n` / `p` step through: the agent's tour, or without one every note in reading order
- * (file order, then before side first, then line).
+ * The agent's tour, without its outdated notes (watch mode: they have no place in the code any
+ * more). Without a tour, every note in reading order (file order, then before side first, then line).
  */
 export function tourStops(notes: readonly Note[], tour: readonly TourStep[], fileOrder: readonly string[]): TourStep[] {
-  // Outdated notes (watch mode) have no place in the code any more: the tour skips them.
   const outdated = new Set(notes.filter((n) => n.outdated).map((n) => n.id));
   if (tour.length) return tour.filter((s) => s.kind === "op" || !outdated.has(s.note));
   return sortNotes(notes.filter((n) => !n.outdated), fileOrder).map((n) => ({ kind: "note", note: n.id }));
@@ -79,7 +78,7 @@ export function tourStops(notes: readonly Note[], tour: readonly TourStep[], fil
 
 /** One numbered entry of the sidebar list: a stop of what `n` / `p` step through. */
 export interface StopEntry {
-  /** Index in tourStops(), the position `n` / `p` use. */
+  /** Index in tourStops(), which is the step's index in the sequence (see sequence.ts). */
   at: number;
   step: TourStep;
   /** The note, for a note stop. */
@@ -87,8 +86,9 @@ export interface StopEntry {
 }
 
 /**
- * What the sidebar lists, so it matches `n` / `p`: the stops in order, then (only when the agent
- * gave a tour) the notes the tour leaves out, in reading order, then outdated notes (watch mode).
+ * What the sidebar lists: the tour's stops, numbered as the sequence counts them, then the notes
+ * the tour leaves out (or, without a tour, every note), in reading order, then outdated notes
+ * (watch mode). Without a tour the sequence is the regions, so notes are not numbered.
  */
 export function sidebarLists(
   notes: readonly Note[],
@@ -97,13 +97,14 @@ export function sidebarLists(
 ): { stops: StopEntry[]; others: Note[]; outdated: Note[] } {
   const byId = new Map(notes.map((n) => [n.id, n]));
   const stops: StopEntry[] = [];
-  tourStops(notes, tour, fileOrder).forEach((step, at) => {
+  // Stops whose note is gone are not in the sequence either: count only those that resolve.
+  (tour.length ? tourStops(notes, tour, fileOrder).filter((s) => s.kind === "op" || byId.has(s.note)) : []).forEach((step, at) => {
     if (step.kind === "op") return stops.push({ at, step });
     const note = byId.get(step.note);
     if (note) stops.push({ at, step, note });
   });
   const inTour = new Set(stops.flatMap((s) => (s.note ? [s.note.id] : [])));
-  const others = tour.length ? sortNotes(notes.filter((n) => !n.outdated && !inTour.has(n.id)), fileOrder) : [];
+  const others = sortNotes(notes.filter((n) => !n.outdated && !inTour.has(n.id)), fileOrder);
   return { stops, others, outdated: sortNotes(notes.filter((n) => n.outdated), fileOrder) };
 }
 
@@ -116,17 +117,6 @@ export function sortNotes(notes: readonly Note[], fileOrder: readonly string[]):
       a.lines.start - b.lines.start ||
       a.lines.end - b.lines.end,
   );
-}
-
-/**
- * The first stop shown by region `region` of `file` (where showing that stop would take you), or
- * -1. Browsing onto such a region moves the tour there, so `n` continues from what you see.
- */
-export function stopInRegion(stops: readonly TourStep[], notes: readonly Note[], file: string, regions: readonly Region[], region: number): number {
-  return stops.findIndex((s) => {
-    const a = stepAnchor(s, notes);
-    return a !== null && a.file === file && regionFor(regions, a.side, a.lines) === region;
-  });
 }
 
 /** Where a tour step points. Null for a step whose note no longer exists. */

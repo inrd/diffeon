@@ -42,7 +42,7 @@ describe("watch mode in the UI", () => {
     expect(tourStops(notes, [], ["x.ts"])).toEqual([{ kind: "note", note: "a" }]);
     expect(tourStops(notes, [{ kind: "note", note: "b" }, { kind: "note", note: "a" }], ["x.ts"])).toEqual([{ kind: "note", note: "a" }]);
     const l = sidebarLists(notes, [], ["x.ts"]);
-    expect(l.stops.map((s) => s.note?.id)).toEqual(["a"]);
+    expect(l.others.map((n) => n.id)).toEqual(["a"]);
     expect(l.outdated.map((n) => n.id)).toEqual(["b"]);
   });
 
