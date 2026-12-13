@@ -95,6 +95,7 @@ diffeon note --session <id> --file src/a.ts --op op-7 --title "Why" --text - < w
 diffeon note --session <id> --file src/a.ts --op op-3 --claim pure-move --text "Moved, untouched"
 diffeon focus --session <id> src/a.ts:42
 diffeon wait --session <id> --json          # blocks until the human sends their review
+diffeon skill install                       # install the agent skill for your coding agents (below)
 ```
 
 `note` and `focus` find the newest session of the current repository when `--session` is left out.
@@ -116,31 +117,33 @@ before the review was sent, and its `file` / `side` / `lines` are where it was t
 Use `ops` to check your own claims, e.g. "this is a pure move": a `move` op with an `edit` inside
 it means it isn't.
 
-### Snippet for your AGENTS.md / CLAUDE.md
+### The agent skill
+
+diffeon ships an agent skill, `diffeon-review`, that teaches an agent the whole loop: check the
+detected ops, write a notes file with a title, description, claims and a tour, start the review,
+wait for the human's comments and act on them. It also says what makes a tour worth reading
+(order by understanding, explain what the diff can't, cover every change that matters).
+
+```sh
+diffeon skill install                 # for every coding agent set up on this machine
+diffeon skill install --agent codex   # only for this one (repeatable)
+diffeon skill status                  # where it is installed, and whether it is current
+diffeon skill uninstall
+diffeon skill show                    # print it, to read or copy by hand
+```
+
+Agents and the folders they load skills from (the same as solilog's): Claude Code
+`~/.claude/skills`, Antigravity `~/.gemini/config/skills`, and Codex, Cursor, OpenCode and pi
+`~/.agents/skills`. Without `--agent`, `install` picks the agents whose configuration folder
+exists. Run it again after upgrading diffeon. Files diffeon did not write are never overwritten or
+removed: if one is in the way, `install` writes nothing and says where.
+
+Not every change deserves a review, so nothing happens on its own: ask for one ("present this
+with diffeon", or `/diffeon-review` where skills are slash commands). To make it the default
+for a project, add a line to its agent instructions (AGENTS.md, CLAUDE.md):
 
 ```markdown
-## Reviewing changes with diffeon
-
-After finishing a changeset, check and present it:
-
-1. `diffeon ops --json` and confirm the detected operations match what you intended
-   (e.g. a refactor you call a pure move should show `move` ops with no `edit` inside).
-2. Write a notes file **outside the repository** (e.g. `/tmp/diffeon-notes.json`; inside it, the file
-   would show up in the review as a changed file) explaining the non-obvious parts:
-   `{"version":1,"notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"…"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
-   A note is anchored by `lines` (1-based, inclusive, on the `after` side unless `"side":"before"`)
-   or by `op` (an op id from `diffeon ops`); `tour` lists note ids or ops in reading order.
-   Top-level `title` and `description` (markdown) say what the whole changeset is about; they
-   show above the code before anything else.
-   When a note says its lines are a pure move, a rename or only whitespace, add a `claim`
-   (`{"kind":"pure-move"}`, `{"kind":"rename","from":"a","to":"b"}`, `{"kind":"whitespace-only"}`
-   or `{"kind":"unchanged"}`): diffeon checks it against the detected ops, shows the human whether
-   it holds, and warns on stderr when it doesn't.
-3. `diffeon --no-open --notes /tmp/diffeon-notes.json` and give the printed `url` to the user.
-4. `diffeon wait --session <session> --json` and act on the returned `comments` and `verdict`.
-   A comment's `note` names the note it answers, when it was written on that note's lines or while
-   the tour showed it.
-   A non-zero exit means the user closed the review without sending.
+When a change is finished and I'm around, present it with the diffeon-review skill.
 ```
 
 ## Development

@@ -5,12 +5,16 @@ export interface ArgSpec {
   flags?: readonly string[];
   /** Options that take a value (`--port 8080` or `--port=8080`). */
   options?: readonly string[];
+  /** Options that take a value and may be given more than once (`--agent a --agent b`). */
+  lists?: readonly string[];
 }
 
 export interface ParsedArgs {
   positionals: string[];
   flags: Set<string>;
   options: Map<string, string>;
+  /** Values of the `lists` options, in the order given. */
+  lists: Map<string, string[]>;
   /** Everything after a bare `--`. */
   rest: string[];
 }
@@ -19,7 +23,8 @@ export interface ParsedArgs {
 export function parseArgs(argv: string[], spec: ArgSpec): ParsedArgs {
   const flags = new Set(spec.flags ?? []);
   const options = new Set(spec.options ?? []);
-  const out: ParsedArgs = { positionals: [], flags: new Set(), options: new Map(), rest: [] };
+  const lists = new Set(spec.lists ?? []);
+  const out: ParsedArgs = { positionals: [], flags: new Set(), options: new Map(), lists: new Map(), rest: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--") {
@@ -35,10 +40,11 @@ export function parseArgs(argv: string[], spec: ArgSpec): ParsedArgs {
     if (flags.has(name)) {
       if (eq >= 0) throw new UsageError(`--${name} takes no value`);
       out.flags.add(name);
-    } else if (options.has(name)) {
+    } else if (options.has(name) || lists.has(name)) {
       const value = eq >= 0 ? a.slice(eq + 1) : argv[++i];
       if (value === undefined) throw new UsageError(`--${name} needs a value`);
-      out.options.set(name, value);
+      if (lists.has(name)) out.lists.set(name, [...(out.lists.get(name) ?? []), value]);
+      else out.options.set(name, value);
     } else {
       throw new UsageError(`unknown option --${name}`);
     }

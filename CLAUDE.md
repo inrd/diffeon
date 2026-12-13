@@ -53,6 +53,7 @@ test/
 | `diffeon wait [--session <id>] --json` | block until "Send to agent", print comments, exit 0; distinct non-zero if session closes unsent. |
 | `diffeon note --session <id> --file <p> --line <n> --text <t>` | add a note live. |
 | `diffeon focus --session <id> <path>[:<line>]` | jump the UI. |
+| `diffeon skill (show \| install \| status \| uninstall) [--agent <a>]…` | the `diffeon-review` agent skill (`src/cli/skill/SKILL.md`, embedded in the binary), installed for the same agents and folders as solilog's. |
 | `--watch`, `--notes <file.json>`, `--no-open`, `--port <n>` | flags. |
 
 Exit codes are defined once in `src/cli/exit-codes.ts`; keep them stable.
@@ -142,23 +143,15 @@ the issues. File new follow-ups there too.
 ## Presenting a change for review
 
 Changes to this repo are presented to the user with diffeon itself, just before
-`solilog issue request-review`, and only when the user is present to answer. `diffeon wait` blocks
-until a review is sent, so skip steps 3–4 in unattended runs and say so in the handoff note.
+`solilog issue request-review`, and only when the user is present to answer (`diffeon wait`
+blocks). In unattended runs, skip it and say so in the handoff note.
+
+How to present (checking ops, writing the notes file and tour, starting the review, waiting for
+it) is the `diffeon-review` skill: follow it. If it isn't loaded, read it with `diffeon skill
+show` (or `src/cli/skill/SKILL.md`). Keep that file up to date when the notes format, the review
+JSON or the commands change.
 
 Present with a stable build, not the code under change: the `diffeon` on `PATH` (a release binary
-built from an earlier commit). If it is missing, say so and fall back to
-`bun run dev`, knowing that a broken change may then break its own review.
-
-1. `diffeon ops --json` and check the detected ops match what you claim (a pure move shows `move`
-   ops with `pure: true`; a rename shows a `rename` op and no other edits on those lines).
-2. Write a notes file **outside the repository** (inside it, it shows up as a changed file), in a
-   temp directory of your own so parallel sessions don't collide. Explain the non-obvious parts:
-   `{"version":1,"title":"…","description":"what and why, in a paragraph","notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"claude"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
-   Anchor a note by `lines` (1-based, inclusive, `after` side unless `"side":"before"`) or by `op`
-   (an id from `diffeon ops`); `tour` lists note ids or ops in reading order. Give a note a `claim`
-   (`{"kind":"pure-move"}`, `{"kind":"rename","from":"a","to":"b"}`, …) when it says what kind of
-   change its lines are; a claim that doesn't hold is a warning on stderr: fix the note or the code.
-3. `diffeon --no-open --notes <notes file>` in the background and give the printed `url` to the
-   user.
-4. `diffeon wait --session <session> --json`, then act on `comments` and `verdict`. Exit 4 means
-   the review was closed without sending. Stop the `diffeon` process you started when done.
+built from an earlier commit). If it is missing, say so and fall back to `bun run dev`, knowing
+that a broken change may then break its own review. The stable build doesn't show features the
+change adds; when the user wants to see them in the review, `bun run install-bin` first.

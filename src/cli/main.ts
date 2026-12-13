@@ -4,6 +4,7 @@ import { focusCommand } from "./commands/focus.ts";
 import { noteCommand } from "./commands/note.ts";
 import { opsCommand } from "./commands/ops.ts";
 import { reviewCommand } from "./commands/review.ts";
+import { skillCommand } from "./commands/skill.ts";
 import { waitCommand } from "./commands/wait.ts";
 import { ExitCode } from "./exit-codes.ts";
 import { log, printJson } from "./io.ts";
@@ -24,6 +25,9 @@ usage:
                                                   add a note to the running session
   diffeon focus [--session <id>] <path>[:<line>] [--side before|after]
                                                   make the UI jump there
+  diffeon skill (show | install | status | uninstall) [--agent <a>]...
+                                                  the diffeon-review agent skill (how to present a
+                                                  change and write a good tour) for coding agents
   diffeon --version
 
 Results are JSON on stdout; logs go to stderr.`;
@@ -47,6 +51,8 @@ export async function run(argv: string[], cwd = process.cwd()): Promise<number> 
       return noteCommand(rest, cwd);
     case "focus":
       return focusCommand(rest, cwd);
+    case "skill":
+      return skillCommand(rest);
     default:
       // Anything else (nothing, a revision, a flag) is the review UI.
       return reviewCommand(argv, cwd);
