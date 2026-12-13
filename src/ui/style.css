@@ -1,7 +1,5 @@
 :root {
-  color-scheme: dark;
-  --bg: #0a2540; --panel: #0e2f52; --line: #1b4470; --ink: #f3f8fd; --dim: #9db6cf;
-  --sky: #8fd3ff; --pink: #ff5c8a; --mint: #5ee6a8; --vio: #c3a6ff;
+  /* Colours (--bg, --sky, …) and color-scheme come from the palette in render/theme.ts, set by main.ts. */
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "JetBrains Mono", Consolas, monospace;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -21,6 +19,20 @@ button { font: inherit; color: inherit; }
 aside { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
 aside header { padding: 16px 16px 10px; }
 .head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.head-tools { display: flex; gap: 6px; position: relative; }
+.theme-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; display: grid; gap: 2px; padding: 6px; min-width: 220px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 32px rgba(0, 0, 0, .4);
+}
+.theme-menu[hidden] { display: none; }
+.theme-menu button {
+  display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--ink); cursor: pointer;
+  padding: 6px 8px; border-radius: 6px; text-align: left; font-size: 13px; white-space: nowrap;
+}
+.theme-menu button:hover, .theme-menu button:focus-visible { background: color-mix(in srgb, var(--sky) 10%, transparent); }
+.theme-menu button[aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--sky); }
+.swatch { display: flex; align-items: center; gap: 3px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); flex: none; }
+.swatch i { width: 8px; height: 8px; border-radius: 50%; }
 .head-row .ghost { min-height: 26px; min-width: 26px; color: var(--dim); }
 aside h1 { font-size: 22px; font-weight: 300; margin: 0 0 4px; }
 aside header p { margin: 0; font-size: 13px; }
@@ -34,13 +46,13 @@ nav { flex: 1; overflow: auto; padding: 0 8px 12px; }
   border: 0; background: none; cursor: pointer; padding: 8px 12px; font-size: 13px; font-weight: 600;
 }
 .fold-head .dim { font-weight: 400; font-size: 12px; }
-.fold-head:hover { background: rgba(143, 211, 255, .06); }
+.fold-head:hover { background: color-mix(in srgb, var(--sky) 6%, transparent); }
 #files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .file > button {
   display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
   padding: 7px 8px; border-radius: 8px; border-left: 3px solid transparent;
 }
-.file > button:hover { background: rgba(143, 211, 255, .06); }
+.file > button:hover { background: color-mix(in srgb, var(--sky) 6%, transparent); }
 .file.current > button { background: var(--panel); border-left-color: var(--sky); }
 .file .name { display: flex; gap: 6px; align-items: baseline; font: 13px var(--mono); overflow-wrap: anywhere; }
 .file .name .dir { color: var(--dim); }
@@ -55,9 +67,9 @@ nav { flex: 1; overflow: auto; padding: 0 8px 12px; }
   font: 12px var(--mono); padding: 3px 8px; border-radius: 6px;
 }
 .regions button:hover { color: var(--ink); }
-.regions button[aria-current="true"] { color: var(--ink); background: rgba(143, 211, 255, .1); }
+.regions button[aria-current="true"] { color: var(--ink); background: color-mix(in srgb, var(--sky) 10%, transparent); }
 /* Keyboard help, on `?`. */
-.overlay { position: fixed; inset: 0; background: rgba(4, 16, 30, .6); display: grid; place-items: center; z-index: 10; }
+.overlay { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 70%, transparent); display: grid; place-items: center; z-index: 10; }
 .keys-box { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; min-width: 300px; box-shadow: 0 8px 32px rgba(0, 0, 0, .5); }
 .keys-box h2 { font-size: 15px; margin: 0 0 10px; }
 .keys-box dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 12px; font-size: 13px; }
@@ -86,7 +98,7 @@ main { display: flex; flex-direction: column; min-height: 0; height: 100vh; }
 .quiet:disabled { opacity: .35; cursor: default; }
 .ghost { background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 32px; min-width: 32px; cursor: pointer; }
 .ghost:disabled { opacity: .35; cursor: default; }
-.btn { background: var(--sky); color: #062038; font-weight: 600; border: 0; border-radius: 8px; min-height: 32px; min-width: 92px; cursor: pointer; }
+.btn { background: var(--sky); color: var(--on-accent); font-weight: 600; border: 0; border-radius: 8px; min-height: 32px; min-width: 92px; cursor: pointer; }
 .btn:disabled { opacity: .35; cursor: default; }
 input[type="range"] { flex: 1; accent-color: var(--sky); }
 .workspace { flex: 1; display: flex; min-height: 0; }
@@ -101,12 +113,12 @@ input[type="range"] { flex: 1; accent-color: var(--sky); }
 .about-body { padding: 0 14px 10px; font-size: 13px; max-height: 22vh; overflow: auto; max-width: 90ch; }
 .about-body p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .about-body p:last-child { margin-bottom: 0; }
-.about-body code { font: 12px var(--mono); background: rgba(143, 211, 255, .1); border-radius: 4px; padding: 0 3px; }
+.about-body code { font: 12px var(--mono); background: color-mix(in srgb, var(--sky) 10%, transparent); border-radius: 4px; padding: 0 3px; }
 .stage { position: relative; flex: 1; overflow: auto; background: var(--panel); }
 .stage canvas { position: absolute; top: 0; left: 0; display: block; }
 #sizer { pointer-events: none; }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 15px; }
-.status { position: fixed; right: 14px; bottom: 14px; background: var(--pink); color: #2a0612; padding: 8px 12px; border-radius: 8px; font-weight: 600; }
+.status { position: fixed; right: 14px; bottom: 14px; background: var(--pink); color: var(--on-accent); padding: 8px 12px; border-radius: 8px; font-weight: 600; }
 
 /* Review */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -163,11 +175,11 @@ textarea {
   display: grid; row-gap: 1px; width: 100%; text-align: left; border: 0; cursor: pointer; font-size: 13px;
   background: none; padding: 5px 8px; border-radius: 8px; border-left: 3px solid var(--line);
 }
-.note-item button:hover { background: rgba(94, 230, 168, .06); }
+.note-item button:hover { background: color-mix(in srgb, var(--mint) 6%, transparent); }
 .note-item.current button { background: var(--panel); border-left-color: var(--mint); }
-.note-item.fresh button { background: rgba(94, 230, 168, .14); transition: background 1s; }
+.note-item.fresh button { background: color-mix(in srgb, var(--mint) 14%, transparent); transition: background 1s; }
 .note-item .meta { font: 11px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
-.title code, .card-body code { font: 12px var(--mono); background: rgba(143, 211, 255, .1); border-radius: 4px; padding: 0 3px; }
+.title code, .card-body code { font: 12px var(--mono); background: color-mix(in srgb, var(--sky) 10%, transparent); border-radius: 4px; padding: 0 3px; }
 /* Notes sit in their own lane beside the code, aligned with their rows, so they never cover it. */
 .lane { flex: none; width: clamp(220px, 28%, 340px); position: relative; overflow: hidden; background: var(--panel); border-left: 1px solid var(--line); }
 .cards { position: absolute; top: 0; left: 8px; right: 8px; }
@@ -183,8 +195,8 @@ textarea {
 .card-head .dim { font: 11px var(--mono); }
 .card-body { padding: 0 10px 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .claim { font: 11px var(--mono); justify-self: start; border-radius: 4px; padding: 0 4px; margin-top: 2px; grid-column: 2; }
-.claim.ok { color: var(--mint); background: rgba(94, 230, 168, .1); }
-.claim.bad { color: var(--pink); background: rgba(255, 92, 138, .12); }
+.claim.ok { color: var(--mint); background: color-mix(in srgb, var(--mint) 10%, transparent); }
+.claim.bad { color: var(--pink); background: color-mix(in srgb, var(--pink) 12%, transparent); }
 .card .claim { grid-column: auto; }
 .card.claim-wrong { border-left-color: var(--pink); }
 .claim-found { padding: 0 10px 6px; font: 11px/1.4 var(--mono); color: var(--pink); overflow-wrap: anywhere; }

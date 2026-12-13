@@ -11,7 +11,11 @@
   <header>
     <div class="head-row">
       <h1>diffeon</h1>
+      <span class="head-tools">
+      <button id="themeButton" class="ghost" aria-label="Colour theme" aria-haspopup="menu" aria-expanded="false" aria-controls="themes">◐</button>
+      <div id="themes" class="theme-menu" role="menu" aria-label="Colour theme" hidden></div>
       <button id="keysButton" class="ghost" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" aria-controls="keys">?</button>
+      </span>
     </div>
     <p id="source" class="dim">connecting…</p>
     <p id="totals" class="dim"></p>
@@ -66,6 +70,7 @@
       <dt><kbd>s</kbd></dt><dd>unified / split (classic)</dd>
       <dt><kbd>w</kbd></dt><dd>wrap long lines (classic)</dd>
       <dt><kbd>m</kbd></dt><dd>comment on the change</dd>
+      <dt><kbd>t</kbd></dt><dd>next colour theme</dd>
       <dt>click, shift-click</dt><dd>comment on lines</dd>
       <dt><kbd>?</kbd></dt><dd>this help</dd>
     </dl>

@@ -2,7 +2,7 @@ import { clear, createSurface, resizeSurface } from "../render/canvas.ts";
 import { drawSplit, drawUnified, splitSize, splitWrapWidth, unifiedSize, unifiedWrapWidth, wrapSplit, wrapUnified, type SplitRow, type UnifiedRow } from "../render/classic.ts";
 import { drawMorph, morphSize } from "../render/morph.ts";
 import { DEFAULT_TIMELINE, frame, type RegionAnchor } from "../timeline/index.ts";
-import { THEME, rgba } from "../render/theme.ts";
+import { cssVariables, DEFAULT_PALETTE, PALETTES, paletteById, THEME, rgba, usePalette, type Palette } from "../render/theme.ts";
 import type { ReviewAction, ReviewComment, ReviewDraft, Side, Verdict } from "../types/comments.ts";
 import type { Note, TourStep } from "../types/notes.ts";
 import type { OpKind } from "../types/ops.ts";
@@ -39,6 +39,31 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEle
   el.append(...kids);
   return el;
 };
+
+/** The colour theme (SOL-220): one palette for the canvas and the CSS variables. Kept across visits. */
+let palette = paletteById(localStorage.getItem("diffeon.theme")) ?? DEFAULT_PALETTE;
+applyPalette();
+
+function applyPalette(): void {
+  usePalette(palette);
+  const root = document.documentElement.style;
+  root.colorScheme = palette.scheme;
+  for (const [k, v] of Object.entries(cssVariables(palette))) root.setProperty(k, v);
+  $("themeButton").title = `Theme: ${palette.label} (t for the next one)`;
+  for (const b of $("themes").querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.id === palette.id));
+}
+
+function nextPalette(): Palette {
+  return PALETTES[(PALETTES.indexOf(palette) + 1) % PALETTES.length]!;
+}
+
+/** Canvas colours are read at draw time; the panels follow the CSS variables on their own. */
+function setPalette(p: Palette): void {
+  palette = p;
+  localStorage.setItem("diffeon.theme", p.id);
+  applyPalette();
+  draw();
+}
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const stage = $("stage");
@@ -1275,6 +1300,10 @@ $("reviewToggle").onclick = () => {
   renderReview();
 };
 $("keysButton").onclick = () => toggleKeys();
+$("themeButton").onclick = () => toggleThemes();
+document.addEventListener("pointerdown", (e) => {
+  if (!$("themes").hidden && !(e.target as Element).closest(".head-tools")) toggleThemes(false);
+});
 $("keys").onclick = (e) => {
   if (e.target === $("keys")) toggleKeys(false);
 };
@@ -1284,6 +1313,48 @@ for (const el of document.querySelectorAll<HTMLInputElement>('input[name="verdic
     saveDraft();
     renderReview();
   });
+
+/** The theme picker: one entry per palette, with its own colours as a swatch. */
+function buildThemes(): void {
+  const menu = $("themes");
+  for (const p of PALETTES) {
+    const swatch = h("span", { className: "swatch" });
+    swatch.style.background = p.panel;
+    for (const c of [p.ink, p.sky, p.pink, p.mint, p.vio]) {
+      const dot = h("i");
+      dot.style.background = c;
+      swatch.append(dot);
+    }
+    const b = h("button", { type: "button" }, swatch, p.label);
+    b.dataset.id = p.id;
+    b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", String(p === palette));
+    b.onclick = () => {
+      setPalette(p);
+      toggleThemes(false);
+    };
+    menu.append(b);
+  }
+}
+buildThemes();
+
+function toggleThemes(open = $("themes").hidden): void {
+  $("themes").hidden = !open;
+  $("themeButton").setAttribute("aria-expanded", String(open));
+  if (open) $("themes").querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+  else if ($("themes").contains(document.activeElement)) $("themeButton").focus();
+}
+
+/** Arrow keys move through the picker, Esc closes it; other keys are left alone while it is open. */
+function themesKey(e: KeyboardEvent): void {
+  const items = [...$("themes").querySelectorAll<HTMLButtonElement>("button")];
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === "Escape" || e.key === "Tab") toggleThemes(false);
+  else if (e.key === "ArrowDown") items[(i + 1) % items.length]!.focus();
+  else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]!.focus();
+  else return;
+  if (e.key !== "Tab") e.preventDefault();
+}
 
 /** The keyboard help, on `?` (the keys used to be a footer on the sidebar). */
 function toggleKeys(open = $("keys").hidden): void {
@@ -1328,6 +1399,7 @@ document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const target = e.target as HTMLElement | null;
   if (target && (target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && target !== slider))) return;
+  if (!$("themes").hidden) return themesKey(e);
   if (!$("keys").hidden) {
     if (e.key === "Escape" || e.key === "?") {
       toggleKeys(false);
@@ -1365,6 +1437,9 @@ document.addEventListener("keydown", (e) => {
     case "w":
       if (current()?.region == null) return;
       setWrap(!state.wrap);
+      break;
+    case "t":
+      setPalette(nextPalette());
       break;
     case "m":
       commentOnRegion();

@@ -151,7 +151,7 @@ it) is the `diffeon-review` skill: follow it. If it isn't loaded, read it with `
 show` (or `src/cli/skill/SKILL.md`). Keep that file up to date when the notes format, the review
 JSON or the commands change.
 
-Present with a stable build, not the code under change: the `diffeon` on `PATH` (a release binary
-built from an earlier commit). If it is missing, say so and fall back to `bun run dev`, knowing
-that a broken change may then break its own review. The stable build doesn't show features the
-change adds; when the user wants to see them in the review, `bun run install-bin` first.
+Before starting the review, install the latest build with `bun run install-bin` (once `bun test`
+and `bun run typecheck` pass), then present with the `diffeon` on `PATH`. The review then runs the
+change itself, so the user sees what it adds (a new theme, a new panel). If the install fails, say
+so and stop: don't present with an older build or `bun run dev`.

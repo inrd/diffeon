@@ -225,3 +225,7 @@ See `CLAUDE.md` for architecture and conventions.
 ## License
 
 MIT, see `LICENSE`.
+
+The colour themes are [Tokyo Night](https://github.com/tokyo-night) by enkia (MIT), with colour
+values from [folke/tokyonight.nvim](https://github.com/folke/tokyonight.nvim), and One Dark and One
+Light from [navarasu/onedark.nvim](https://github.com/navarasu/onedark.nvim) (MIT).
