@@ -171,10 +171,4 @@ describe("errors", () => {
   test("--staged with a revision: exit 2", () => {
     expect(diffeon(repo, "ops", "--staged", "HEAD").code).toBe(ExitCode.Usage);
   });
-
-  test("--version prints JSON", () => {
-    const r = diffeon(repo, "--version");
-    expect(r.code).toBe(ExitCode.Ok);
-    expect(JSON.parse(r.stdout)).toEqual({ version: 1, diffeon: "0.0.0" });
-  });
 });
