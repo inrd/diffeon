@@ -69,6 +69,13 @@ export type TourItem = string | { file: string; op: string };
 /** The sidecar file given to `--notes`. */
 export interface NotesDocument {
   version: FormatVersion;
+  /**
+   * What the changeset is about, shown above the code before anything else: a short `title`
+   * (plain text with inline markdown) and a `description` (markdown, a paragraph or a few). Both
+   * optional. Added with SOL-210.
+   */
+  title?: string;
+  description?: string;
   notes?: NoteInput[];
   tour?: TourItem[];
 }

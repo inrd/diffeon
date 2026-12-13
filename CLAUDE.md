@@ -68,7 +68,7 @@ Once milestone 1 ships, changes are additive only; breaking changes bump `versio
 - **Notes/tour** (agent → diffeon): `notes[]` anchored to file + line range or op id, with `title`,
   `body` (markdown), `author`, optional `claim` (`unchanged | whitespace-only | pure-move | rename`)
   that the server checks against the ops (`check` on the resolved note); optional `tour[]` of
-  note/op ids.
+  note/op ids; optional top-level `title` and `description` (markdown) of the whole changeset.
 - Ops v1 semantics (defined in `src/types/ops.ts`, keep them stable):
   - Lines are 1-based, columns are 1-based character offsets, ranges are inclusive.
   - `same` means identical text that stayed in order (line numbers may differ).
@@ -153,7 +153,7 @@ built from an earlier commit). If it is missing, say so and fall back to
    ops with `pure: true`; a rename shows a `rename` op and no other edits on those lines).
 2. Write a notes file **outside the repository** (inside it, it shows up as a changed file), in a
    temp directory of your own so parallel sessions don't collide. Explain the non-obvious parts:
-   `{"version":1,"notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"claude"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
+   `{"version":1,"title":"…","description":"what and why, in a paragraph","notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"claude"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
    Anchor a note by `lines` (1-based, inclusive, `after` side unless `"side":"before"`) or by `op`
    (an id from `diffeon ops`); `tour` lists note ids or ops in reading order. Give a note a `claim`
    (`{"kind":"pure-move"}`, `{"kind":"rename","from":"a","to":"b"}`, …) when it says what kind of

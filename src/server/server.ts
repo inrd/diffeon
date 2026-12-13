@@ -70,7 +70,7 @@ export function startServer(opts: ServerOptions): ReviewServer {
   const waiters = new Set<(r: ReviewDocument | null) => void>();
   let stopping = false;
   let files = message.files.map((f) => f.ops);
-  let notes: NotesState = { notes: [...(opts.notes?.notes ?? [])], tour: [...(opts.notes?.tour ?? [])] };
+  let notes: NotesState = { ...opts.notes, notes: [...(opts.notes?.notes ?? [])], tour: [...(opts.notes?.tour ?? [])] };
   const noteIds = new Set(notes.notes.map((n) => n.id));
   /** The last `focus` request, replayed to tabs that open later. */
   let focus: FocusMessage | null = null;
@@ -88,6 +88,8 @@ export function startServer(opts: ServerOptions): ReviewServer {
     type: "notes",
     notes: notes.notes,
     tour: notes.tour,
+    ...(notes.title !== undefined ? { title: notes.title } : {}),
+    ...(notes.description !== undefined ? { description: notes.description } : {}),
     ...(added ? { added } : {}),
   });
   const badRequest = (code: string, message: string) => Response.json({ version: FORMAT_VERSION, error: { code, message } }, { status: 400 });

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { diffFile } from "../../src/engine/index.ts";
-import { parseFocus, parseNote, parseNotesDocument } from "../../src/server/notes.ts";
+import { carryNotes, parseFocus, parseNote, parseNotesDocument } from "../../src/server/notes.ts";
 import { startServer, type ReviewServer } from "../../src/server/server.ts";
 import { newSessionId } from "../../src/server/sessions.ts";
 import type { FileOps } from "../../src/types/ops.ts";
@@ -59,6 +59,22 @@ describe("parseNotesDocument", () => {
     expect(parseNotesDocument({ version: 1 }, files)).toEqual({ notes: [], tour: [] });
   });
 
+  test("keeps the changeset's title and description, trimmed; blank ones are dropped (SOL-210)", () => {
+    expect(parseNotesDocument({ version: 1, title: " Pure move ", description: "\nMoved `parse` down.\n\nNothing else.\n" }, files)).toEqual({
+      title: "Pure move",
+      description: "Moved `parse` down.\n\nNothing else.",
+      notes: [],
+      tour: [],
+    });
+    expect(parseNotesDocument({ version: 1, title: " ", description: "" }, files)).toEqual({ notes: [], tour: [] });
+  });
+
+  test("watch mode carries the title and description over", () => {
+    const r = parseNotesDocument({ version: 1, title: "T", description: "D" }, files);
+    if (typeof r === "string") throw new Error(r);
+    expect(carryNotes(r, (_f, _s, l) => l, files)).toMatchObject({ title: "T", description: "D" });
+  });
+
   test.each([
     [[], "must be a JSON object"],
     [{ notes: [] }, '"version": 1'],
@@ -78,6 +94,9 @@ describe("parseNotesDocument", () => {
     [{ version: 1, tour: ["missing"] }, "tour[0] 'missing' is not the id of a note"],
     [{ version: 1, tour: [{ file: "src/move.ts", op: "op-42" }] }, "tour[0].op 'op-42' is not an op"],
     [{ version: 1, tour: [3] }, 'tour[0] must be a note id or {"file", "op"}'],
+    [{ version: 1, title: 3 }, "title must be a string"],
+    [{ version: 1, title: "x".repeat(201) }, "title must be a string of at most 200"],
+    [{ version: 1, description: ["x"] }, "description must be a string"],
   ])("refuses %j", (doc, reason) => {
     const r = parseNotesDocument(doc, files);
     expect(typeof r).toBe("string");
@@ -106,7 +125,7 @@ describe("parseNote (live) and parseFocus", () => {
 describe("server: notes and focus endpoints", () => {
   const session = newSessionId();
   const message: ChangesetMessage = { version: 1, type: "changeset", session, source: { before: "HEAD", after: "worktree" }, files: [{ ops: file, before, after }] };
-  const sidecar = parseNotesDocument({ version: 1, notes: [{ id: "intro", file: "src/move.ts", op: "op-5", body: "Hello" }], tour: ["intro"] }, files);
+  const sidecar = parseNotesDocument({ version: 1, title: "Move", description: "Why it moved.", notes: [{ id: "intro", file: "src/move.ts", op: "op-5", body: "Hello" }], tour: ["intro"] }, files);
   let server: ReviewServer;
   let base: string;
   beforeAll(() => {
@@ -144,6 +163,8 @@ describe("server: notes and focus endpoints", () => {
       type: "notes",
       notes: [{ id: "intro", file: "src/move.ts", side: "after", lines: { start: 14, end: 17 }, op: "op-5", body: "Hello", origin: "sidecar" }],
       tour: [{ kind: "note", note: "intro" }],
+      title: "Move",
+      description: "Why it moved.",
     });
     t.ws.close();
   });

@@ -83,6 +83,9 @@ export interface NotesMessage {
   type: "notes";
   notes: Note[];
   tour: TourStep[];
+  /** The changeset's title and description from the `--notes` sidecar (SOL-210). */
+  title?: string;
+  description?: string;
   /** Id of the note just added live, if that is why this was sent. */
   added?: string;
 }

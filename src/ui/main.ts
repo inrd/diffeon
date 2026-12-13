@@ -818,6 +818,7 @@ function reanchor(): void {
 function setNotes(msg: NotesMessage): void {
   state.notes = msg.notes;
   state.tour = msg.tour;
+  renderAbout(msg.title, msg.description);
   state.notesRev++;
   reanchor();
   state.tourAt = Math.min(state.tourAt, tourLength() - 1);
@@ -843,6 +844,41 @@ function setNotes(msg: NotesMessage): void {
   renderNotes();
   // Comments show the title of the note they answer: a restored draft gets it once notes arrive.
   renderReview();
+  draw();
+}
+
+/**
+ * The agent's title and description of the changeset, at the top. Open by default; the human can
+ * fold it to its title, which is remembered for the session's tab.
+ */
+function renderAbout(title: string | undefined, description: string | undefined): void {
+  const el = $("about");
+  el.hidden = title === undefined && description === undefined;
+  if (el.hidden) return;
+  $("aboutTitle").replaceChildren(...markdown(h("span", {}), title ?? "About this change").childNodes);
+  // Paragraphs are separated by blank lines; single line breaks stay as they are.
+  $("aboutBody").replaceChildren(...(description ?? "").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => markdown(h("p", {}), p.trim())));
+  setAboutOpen(aboutOpen());
+}
+
+const aboutKey = () => `diffeon:about-folded:${state.session}`;
+function aboutOpen(): boolean {
+  try {
+    return sessionStorage.getItem(aboutKey()) === null;
+  } catch {
+    return true;
+  }
+}
+function setAboutOpen(open: boolean): void {
+  $("aboutBody").hidden = open ? !$("aboutBody").childNodes.length : true;
+  $("aboutHint").textContent = $("aboutBody").childNodes.length ? (open ? "Hide" : "Show") : "";
+  $("aboutToggle").setAttribute("aria-expanded", String(open));
+  try {
+    if (open) sessionStorage.removeItem(aboutKey());
+    else sessionStorage.setItem(aboutKey(), "1");
+  } catch {
+    // Without storage the choice just isn't remembered.
+  }
   draw();
 }
 
@@ -1121,6 +1157,7 @@ $("play").onclick = () => setPlaying(!state.playing);
 $("comment").onclick = commentOnRegion;
 $("send").onclick = sendReview;
 $("tourPrev").onclick = () => tourGo(state.tourAt - 1);
+$("aboutToggle").onclick = () => setAboutOpen($("aboutToggle").getAttribute("aria-expanded") !== "true");
 $("tourNext").onclick = () => tourGo(state.tourAt + 1);
 $("summary").addEventListener("input", saveDraft);
 for (const el of document.querySelectorAll<HTMLInputElement>('input[name="verdict"]')) el.addEventListener("change", saveDraft);

@@ -66,6 +66,18 @@ main { display: flex; flex-direction: column; min-height: 0; height: 100vh; }
 .scrub { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
 input[type="range"] { flex: 1; accent-color: var(--sky); }
 .workspace { flex: 1; display: flex; min-height: 0; }
+/* The agent's description of the whole changeset, above everything else (SOL-210). */
+.about { border-bottom: 1px solid var(--line); background: var(--panel); border-left: 3px solid var(--mint); flex: none; }
+.about-head {
+  display: flex; gap: 12px; align-items: baseline; width: 100%; text-align: left; border: 0; background: none;
+  cursor: pointer; padding: 8px 14px; font-size: 14px;
+}
+.about-head .title { font-weight: 600; flex: 1; }
+.about-head .dim { font-size: 12px; }
+.about-body { padding: 0 14px 10px; font-size: 13px; max-height: 22vh; overflow: auto; max-width: 90ch; }
+.about-body p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.about-body p:last-child { margin-bottom: 0; }
+.about-body code { font: 12px var(--mono); background: rgba(143, 211, 255, .1); border-radius: 4px; padding: 0 3px; }
 .stage { position: relative; flex: 1; overflow: auto; background: var(--panel); }
 .stage canvas { position: absolute; top: 0; left: 0; display: block; }
 #sizer { pointer-events: none; }

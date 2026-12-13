@@ -130,6 +130,8 @@ After finishing a changeset, check and present it:
    `{"version":1,"notes":[{"id":"why","file":"src/a.ts","lines":{"start":10,"end":14},"title":"…","body":"markdown","author":"…"}],"tour":["why",{"file":"src/a.ts","op":"op-3"}]}`.
    A note is anchored by `lines` (1-based, inclusive, on the `after` side unless `"side":"before"`)
    or by `op` (an op id from `diffeon ops`); `tour` lists note ids or ops in reading order.
+   Top-level `title` and `description` (markdown) say what the whole changeset is about; they
+   show above the code before anything else.
    When a note says its lines are a pure move, a rename or only whitespace, add a `claim`
    (`{"kind":"pure-move"}`, `{"kind":"rename","from":"a","to":"b"}`, `{"kind":"whitespace-only"}`
    or `{"kind":"unchanged"}`): diffeon checks it against the detected ops, shows the human whether

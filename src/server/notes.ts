@@ -14,6 +14,9 @@ import { FORMAT_VERSION } from "../types/version.ts";
 export interface NotesState {
   notes: Note[];
   tour: TourStep[];
+  /** The changeset's title and description (NotesDocument). */
+  title?: string;
+  description?: string;
 }
 
 /** Parses a `--notes` sidecar (already JSON-decoded). */
@@ -25,6 +28,13 @@ export function parseNotesDocument(raw: unknown, files: readonly FileOps[]): Not
   if (notes.length > NOTE_LIMITS.notes) return `too many notes (at most ${NOTE_LIMITS.notes})`;
   if (!Array.isArray(tour)) return "tour must be an array";
   if (tour.length > NOTE_LIMITS.tour) return `the tour is too long (at most ${NOTE_LIMITS.tour} stops)`;
+  const { title, description } = raw;
+  if (title !== undefined && (typeof title !== "string" || title.length > NOTE_LIMITS.short)) return `title must be a string of at most ${NOTE_LIMITS.short} characters`;
+  if (description !== undefined && (typeof description !== "string" || description.length > NOTE_LIMITS.body)) return "description must be a string, and not too long";
+  const about = {
+    ...(typeof title === "string" && title.trim() ? { title: title.trim() } : {}),
+    ...(typeof description === "string" && description.trim() ? { description: description.trim() } : {}),
+  };
 
   // Explicit ids first, so generated ones never take an id a later note asks for.
   const taken = new Set<string>();
@@ -59,7 +69,7 @@ export function parseNotesDocument(raw: unknown, files: readonly FileOps[]): Not
     if (!where) return `${at}.op '${t.op}' has no lines`;
     steps.push({ kind: "op", file: f.path, op: op.id, ...where });
   }
-  return { notes: out, tour: steps };
+  return { ...about, notes: out, tour: steps };
 }
 
 /**
@@ -166,7 +176,7 @@ export function carryNotes(state: NotesState, carry: Carry, files: readonly File
     const op = lines && f ? opAt(f, s.side, lines) : undefined;
     if (lines && op) tour.push({ ...s, op, lines });
   }
-  return { notes, tour };
+  return { ...state, notes, tour };
 }
 
 export type ResolvedFocus = Required<Pick<FocusRequest, "file" | "side">> & Pick<FocusRequest, "line">;
