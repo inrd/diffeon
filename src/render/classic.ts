@@ -12,7 +12,14 @@ export interface ClassicLine {
   /** 1-based line number on its side. */
   line: number;
   text: string;
+  /** Wrap mode: the piece of `text` this row shows, as [from, to) character offsets. */
+  seg?: Seg;
+  /** Wrap mode: a later piece of a wrapped line (drawn without its line number). */
+  cont?: boolean;
 }
+
+/** A piece of a line: [from, to) character offsets. */
+export type Seg = readonly [number, number];
 
 /**
  * One row of a unified diff: a line from before (del), after (ins), or both (same), or a fold that
@@ -23,6 +30,10 @@ export interface UnifiedRow {
   before: number | null;
   after: number | null;
   text: string;
+  /** Wrap mode: the piece of `text` this row shows, as [from, to) character offsets. */
+  seg?: Seg;
+  /** Wrap mode: a later piece of a wrapped line; it keeps the line's numbers but doesn't show them. */
+  cont?: boolean;
 }
 
 /** One row of a split diff: left is before, right is after; either can be empty. A fold row has
@@ -122,6 +133,74 @@ export function splitRows(rows: UnifiedRow[]): SplitRow[] {
   return out;
 }
 
+/**
+ * Pure: where a line breaks to fit `width` visual columns, as [from, to) character pieces. A break
+ * goes after the last whitespace of a piece when that keeps at least half of it, else mid-word.
+ * Tabs keep their width on the original line, so pieces line up with the unwrapped line.
+ */
+export function wrapSegments(text: string, width: number, tab: number): Seg[] {
+  const cols = visualColumns(text, tab);
+  const w = Math.max(1, Math.floor(width));
+  const out: Seg[] = [];
+  let from = 0;
+  while (cols[text.length]! - cols[from]! > w) {
+    let to = from + 1;
+    while (to < text.length && cols[to + 1]! - cols[from]! <= w) to++;
+    for (let b = to; b > from && cols[b]! - cols[from]! >= w / 2; b--) {
+      if (/\s/.test(text[b - 1]!) && !/\s/.test(text[b]!)) {
+        to = b;
+        break;
+      }
+    }
+    out.push([from, to]);
+    from = to;
+  }
+  out.push([from, text.length]);
+  return out;
+}
+
+/** Pure: unified rows with every line longer than `width` columns broken over several rows. */
+export function wrapUnified(rows: readonly UnifiedRow[], width: number, tab: number): UnifiedRow[] {
+  return rows.flatMap((r) => (r.kind === "fold" ? [r] : wrapSegments(r.text, width, tab).map((seg, k) => ({ ...r, seg, ...(k ? { cont: true } : {}) }))));
+}
+
+/**
+ * Pure: split rows with long lines broken over several rows. Both halves of a row take as many rows
+ * as the longer one needs; the shorter side carries on with empty pieces of the same line, so its
+ * colour and line stay with it.
+ */
+export function wrapSplit(rows: readonly SplitRow[], width: number, tab: number): SplitRow[] {
+  const out: SplitRow[] = [];
+  for (const r of rows) {
+    if (r.fold !== undefined) {
+      out.push(r);
+      continue;
+    }
+    const segs = (c: ClassicLine | null) => (c ? wrapSegments(c.text, width, tab) : []);
+    const l = segs(r.left);
+    const rt = segs(r.right);
+    const piece = (c: ClassicLine | null, s: Seg[], k: number): ClassicLine | null => {
+      if (!c) return null;
+      const seg = s[k] ?? ([c.text.length, c.text.length] as const);
+      return { ...c, seg, ...(k ? { cont: true } : {}) };
+    };
+    for (let k = 0; k < Math.max(l.length, rt.length); k++) out.push({ left: piece(r.left, l, k), right: piece(r.right, rt, k) });
+  }
+  return out;
+}
+
+/** Columns of code a unified row has room for at this surface width (wrap mode). */
+export function unifiedWrapWidth(s: Surface, rows: readonly UnifiedRow[]): number {
+  const maxLine = rows.reduce((m, r) => Math.max(m, r.before ?? 0, r.after ?? 0), 1);
+  return Math.max(20, Math.floor((s.width - 2 * gutterWidth(s, maxLine) - 2 * s.charWidth - 2 * THEME.padX) / s.charWidth));
+}
+
+/** Columns of code each half of a split row has room for (wrap mode). */
+export function splitWrapWidth(s: Surface, rows: readonly SplitRow[]): number {
+  const maxLine = rows.reduce((m, r) => Math.max(m, r.left?.line ?? 0, r.right?.line ?? 0), 1);
+  return Math.max(20, Math.floor((Math.floor(s.width / 2) - gutterWidth(s, maxLine) - 2 * THEME.padX) / s.charWidth));
+}
+
 export interface ClassicView {
   scrollX: number;
   scrollY: number;
@@ -135,7 +214,8 @@ const maxCols = (texts: Iterable<string>, tab: number) => {
   return m;
 };
 
-export function unifiedSize(s: Surface, rows: UnifiedRow[], tab: number): { width: number; height: number } {
+export function unifiedSize(s: Surface, rows: UnifiedRow[], tab: number, wrapped = false): { width: number; height: number } {
+  if (wrapped) return { width: s.width, height: THEME.padY * 2 + rows.length * THEME.lineHeight };
   const maxLine = rows.reduce((m, r) => Math.max(m, r.before ?? 0, r.after ?? 0), 1);
   return {
     width: 2 * gutterWidth(s, maxLine) + 2 * s.charWidth + THEME.padX + (maxCols(rows.map((r) => r.text), tab) + 2) * s.charWidth,
@@ -148,14 +228,29 @@ export function splitSize(s: Surface, rows: SplitRow[]): { width: number; height
   return { width: s.width, height: THEME.padY * 2 + rows.length * THEME.lineHeight };
 }
 
-function drawCode(s: Surface, tok: Tokenizer, tab: number, text: string, x: number, y: number): void {
+/**
+ * Draws a line's code at x. With `seg`, only that piece, moved to x: the whole line is tokenized and
+ * clipped, so a piece keeps the colours its tokens have on the full line.
+ */
+function drawCode(s: Surface, tok: Tokenizer, tab: number, text: string, x: number, y: number, seg?: Seg): void {
   const { ctx, charWidth: cw } = s;
   const cols = visualColumns(text, tab);
+  const piece = seg && (seg[0] > 0 || seg[1] < text.length);
+  if (seg && seg[0] >= seg[1]) return;
+  if (piece) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y - THEME.lineHeight / 2, (cols[seg[1]]! - cols[seg[0]]!) * cw, THEME.lineHeight);
+    ctx.clip();
+    x -= cols[seg[0]]! * cw;
+  }
   for (const t of tok.tokenize(text)) {
+    if (piece && (t.col >= seg[1] || t.col + t.text.length <= seg[0])) continue;
     ctx.font = codeFont(t.kind === "comment");
     ctx.fillStyle = tokenColor(t.kind);
     ctx.fillText(t.text, x + cols[t.col]! * cw, y);
   }
+  if (piece) ctx.restore();
   ctx.font = codeFont();
 }
 
@@ -196,7 +291,7 @@ export function drawUnified(s: Surface, rows: UnifiedRow[], v: ClassicView): voi
       continue;
     }
     rowBackground(s, r.kind, 0, y, s.width);
-    drawCode(s, tok, v.tabSize, r.text, codeX, y + LH / 2);
+    drawCode(s, tok, v.tabSize, r.text, codeX, y + LH / 2, r.seg);
   }
   // Gutter: before number, after number, sign.
   ctx.fillStyle = THEME.panel;
@@ -206,6 +301,7 @@ export function drawUnified(s: Surface, rows: UnifiedRow[], v: ClassicView): voi
     const r = rows[k]!;
     const y = THEME.padY + k * LH - v.scrollY;
     rowBackground(s, r.kind, 0, y, 2 * g + 2 * cw);
+    if (r.cont) continue;
     ctx.fillStyle = THEME.dim;
     if (r.before !== null) ctx.fillText(String(r.before), g - cw, y + LH / 2);
     if (r.after !== null) ctx.fillText(String(r.after), 2 * g - cw, y + LH / 2);
@@ -244,11 +340,13 @@ export function drawSplit(s: Surface, rows: SplitRow[], v: ClassicView): void {
         continue;
       }
       rowBackground(s, c.kind, x0, y, half);
-      ctx.textAlign = "right";
-      ctx.fillStyle = THEME.dim;
-      ctx.fillText(String(c.line), x0 + g - cw, y + LH / 2);
-      ctx.textAlign = "left";
-      drawCode(s, tok, v.tabSize, c.text, x0 + g + THEME.padX - v.scrollX, y + LH / 2);
+      if (!c.cont) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = THEME.dim;
+        ctx.fillText(String(c.line), x0 + g - cw, y + LH / 2);
+        ctx.textAlign = "left";
+      }
+      drawCode(s, tok, v.tabSize, c.text, x0 + g + THEME.padX - v.scrollX, y + LH / 2, c.seg);
     }
     ctx.restore();
   }

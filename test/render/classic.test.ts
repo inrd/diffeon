@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { foldRows, splitRows, unifiedRows } from "../../src/render/classic.ts";
+import { foldRows, splitRows, unifiedRows, wrapSegments, wrapSplit, wrapUnified } from "../../src/render/classic.ts";
 import { pickSplit, pickUnified } from "../../src/ui/comments.ts";
 import { splitRowLines, unifiedRowLines } from "../../src/ui/notes.ts";
 
@@ -64,5 +64,62 @@ describe("classic folds (SOL-208)", () => {
     expect(pickSplit(s, sat, false)).toBeNull();
     expect(pickSplit(s, sat, true)).toBeNull();
     expect(splitRowLines(s)[sat]).toEqual({ before: null, after: null });
+  });
+});
+
+describe("line wrap (SOL-217)", () => {
+  const piece = (text: string, segs: ReturnType<typeof wrapSegments>) => segs.map(([a, b]) => text.slice(a, b));
+  test("short lines stay whole", () => {
+    expect(wrapSegments("abc", 10, 4)).toEqual([[0, 3]]);
+    expect(wrapSegments("", 10, 4)).toEqual([[0, 0]]);
+  });
+  test("breaks after whitespace when it keeps half the piece, else mid-word", () => {
+    const text = "const answer = compute(alpha, beta);";
+    const segs = wrapSegments(text, 16, 4);
+    expect(piece(text, segs).join("")).toBe(text);
+    expect(piece(text, segs)).toEqual(["const answer = ", "compute(alpha, ", "beta);"]);
+    expect(piece("abcdefghij", wrapSegments("abcdefghij", 4, 4))).toEqual(["abcd", "efgh", "ij"]);
+  });
+  test("tabs count at their visual width", () => {
+    // "\tab" is 4 + 2 columns wide.
+    expect(wrapSegments("\tab", 6, 4)).toEqual([[0, 3]]);
+    // A tab is whitespace: the line breaks after it.
+    expect(wrapSegments("\tab", 5, 4)).toEqual([[0, 1], [1, 3]]);
+    expect(wrapSegments("x\tab", 5, 4)).toEqual([[0, 2], [2, 4]]);
+  });
+  test("every piece fits, and the pieces cover the line in order", () => {
+    const text = "x".repeat(7) + " " + "yy ".repeat(20) + "z".repeat(50);
+    for (const w of [1, 3, 8, 13, 40]) {
+      const segs = wrapSegments(text, w, 4);
+      expect(piece(text, segs).join("")).toBe(text);
+      for (const [a, b] of segs) {
+        expect(b).toBeGreaterThan(a);
+        expect(b - a).toBeLessThanOrEqual(w);
+      }
+    }
+  });
+  test("unified continuation rows keep the line, so picks and anchors still find it", () => {
+    const rows = wrapUnified(unifiedRows(["short", "a long deleted line"], ["short"]), 8, 4);
+    expect(rows.map((r) => [r.kind, r.before, r.after, !!r.cont])).toEqual([
+      ["same", 1, 1, false],
+      ["del", 2, null, false],
+      ["del", 2, null, true],
+      ["del", 2, null, true],
+    ]);
+    expect(pickUnified(rows, 3)).toEqual({ side: "before", line: 2 });
+    expect(unifiedRowLines(rows)[2]).toEqual({ before: 2, after: null });
+  });
+  test("split halves take as many rows as the longer side needs", () => {
+    const rows = wrapSplit(splitRows(unifiedRows(["old"], ["a much longer new line"])), 8, 4);
+    expect(rows.length).toBe(3);
+    expect(rows.map((r) => r.left?.seg)).toEqual([[0, 3], [3, 3], [3, 3]]);
+    expect(rows.every((r) => r.left?.line === 1 && r.right?.line === 1)).toBe(true);
+    expect(pickSplit(rows, 2, false)).toEqual({ side: "before", line: 1 });
+    expect(splitRowLines(rows)[2]).toEqual({ before: 1, after: 1 });
+  });
+  test("folds pass through", () => {
+    const fold = { kind: "fold" as const, before: null, after: null, text: "⋯ 30 unchanged lines, and then some more text" };
+    expect(wrapUnified([fold], 8, 4)).toEqual([fold]);
+    expect(wrapSplit([{ left: null, right: null, fold: fold.text }], 8, 4).length).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 import { clear, createSurface, resizeSurface } from "../render/canvas.ts";
-import { drawSplit, drawUnified, splitSize, unifiedSize } from "../render/classic.ts";
+import { drawSplit, drawUnified, splitSize, splitWrapWidth, unifiedSize, unifiedWrapWidth, wrapSplit, wrapUnified, type SplitRow, type UnifiedRow } from "../render/classic.ts";
 import { drawMorph, morphSize } from "../render/morph.ts";
 import { DEFAULT_TIMELINE, frame, type RegionAnchor } from "../timeline/index.ts";
 import { THEME, rgba } from "../render/theme.ts";
@@ -61,6 +61,8 @@ const state = {
   playing: false,
   last: 0,
   layout: "unified" as "unified" | "split",
+  /** Classic views break long lines instead of scrolling sideways (SOL-217). Kept across visits. */
+  wrap: localStorage.getItem("diffeon.wrap") === "1",
   session: "",
   ws: null as WebSocket | null,
   connected: false,
@@ -364,6 +366,28 @@ function setLayout(l: "unified" | "split"): void {
   renderAll();
 }
 
+function setWrap(on: boolean): void {
+  state.wrap = on;
+  localStorage.setItem("diffeon.wrap", on ? "1" : "0");
+  if (on) stage.scrollLeft = 0;
+  renderAll();
+}
+
+/** The classic rows of a region as drawn: wrapped to the stage's width in wrap mode. */
+let wrapCache: { src: unknown; width: number; rows: unknown } | null = null;
+function wrapped<R>(src: R[], width: number, wrap: (rows: R[], width: number, tab: number) => R[]): R[] {
+  if (wrapCache?.src !== src || wrapCache.width !== width) wrapCache = { src, width, rows: wrap(src, width, cfg.tabSize) };
+  return wrapCache.rows as R[];
+}
+function unifiedOf(f: FileModel, i: number): UnifiedRow[] {
+  const rows = f.unified(i);
+  return state.wrap ? wrapped(rows, unifiedWrapWidth(surface, rows), wrapUnified) : rows;
+}
+function splitOf(f: FileModel, i: number): SplitRow[] {
+  const rows = f.split(i);
+  return state.wrap ? wrapped(rows, splitWrapWidth(surface, rows), wrapSplit) : rows;
+}
+
 // ---- playback (t is the only animation state; frames are a pure function of it) ----
 
 function setPlaying(p: boolean): void {
@@ -521,9 +545,11 @@ function renderBar(): void {
   }
   pressed("lUnified", state.layout === "unified");
   pressed("lSplit", state.layout === "split");
+  pressed("wrap", state.wrap);
   // Play and scrub only for the morph; unified/split only for the classic view, in the same place.
   $("player").hidden = view !== "morph";
   $("layoutTabs").hidden = view !== "classic";
+  $("wrapTabs").hidden = view !== "classic";
   $<HTMLButtonElement>("comment").disabled = c.region === null;
 }
 
@@ -569,14 +595,14 @@ function draw(): void {
   } else {
     const cv = { ...scroll, language: c.file.file.ops.language, tabSize: cfg.tabSize };
     if (state.layout === "unified") {
-      const rows = c.file.unified(i);
-      size = unifiedSize(surface, rows, cfg.tabSize);
+      const rows = unifiedOf(c.file, i);
+      size = unifiedSize(surface, rows, cfg.tabSize, state.wrap);
       drawUnified(surface, rows, cv);
       rowCount = rows.length;
       picker = (row) => pickUnified(rows, row);
       rowLines = unifiedRowLines(rows);
     } else {
-      const rows = c.file.split(i);
+      const rows = splitOf(c.file, i);
       size = splitSize(surface, rows);
       drawSplit(surface, rows, cv);
       rowCount = rows.length;
@@ -1010,7 +1036,7 @@ function showAnchor(a: Anchor, note?: string): void {
 /** The row an anchor is drawn on once the region shows its side (morph: at that end). */
 function anchorRow(f: FileModel, i: number, side: Side, lines: LineRange): number {
   if (f.view(i) === "morph") return firstRow(morphRowLines(numbersOf(f, i), side === "before" ? 0 : 1), side, lines);
-  return firstRow(state.layout === "unified" ? unifiedRowLines(f.unified(i)) : splitRowLines(f.split(i)), side, lines);
+  return firstRow(state.layout === "unified" ? unifiedRowLines(unifiedOf(f, i)) : splitRowLines(splitOf(f, i)), side, lines);
 }
 
 /** What the agent's notes and tour leave out, for the current files and notes. */
@@ -1232,6 +1258,7 @@ function toggleCard(id: string): void {
 $("viewToggle").onclick = toggleView;
 $("lUnified").onclick = () => setLayout("unified");
 $("lSplit").onclick = () => setLayout("split");
+$("wrap").onclick = () => setWrap(!state.wrap);
 $("prev").onclick = prev;
 $("next").onclick = next;
 $("play").onclick = () => setPlaying(!state.playing);
@@ -1334,6 +1361,10 @@ document.addEventListener("keydown", (e) => {
       break;
     case "s":
       setLayout(state.layout === "unified" ? "split" : "unified");
+      break;
+    case "w":
+      if (current()?.region == null) return;
+      setWrap(!state.wrap);
       break;
     case "m":
       commentOnRegion();

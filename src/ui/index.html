@@ -64,6 +64,7 @@
       <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>scrub</dd>
       <dt><kbd>c</kbd></dt><dd>morph / classic diff</dd>
       <dt><kbd>s</kbd></dt><dd>unified / split (classic)</dd>
+      <dt><kbd>w</kbd></dt><dd>wrap long lines (classic)</dd>
       <dt><kbd>m</kbd></dt><dd>comment on the change</dd>
       <dt>click, shift-click</dt><dd>comment on lines</dd>
       <dt><kbd>?</kbd></dt><dd>this help</dd>
@@ -95,6 +96,9 @@
     <div class="tabs" role="group" aria-label="Classic layout" id="layoutTabs" hidden>
       <button id="lUnified" aria-pressed="true" title="Unified (s)">Unified</button>
       <button id="lSplit" aria-pressed="false" title="Split (s)">Split</button>
+    </div>
+    <div class="tabs" role="group" aria-label="Line wrap" id="wrapTabs" hidden>
+      <button id="wrap" aria-pressed="false" title="Wrap long lines (w)">Wrap</button>
     </div>
     <button id="viewToggle" class="quiet" title="Classic diff (c)">Classic</button>
     <button id="comment" class="ghost text" title="Comment on this change (m)">Comment</button>
