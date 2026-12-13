@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Records the README demo (docs/demo.gif): a throwaway git repo with a small, made-up change, a
- * notes file with a three-stop tour, diffeon serving it, and headless Chrome stepping the tour.
+ * Records the README demo (docs/demo.gif): a throwaway git repo with a small, made-up change to
+ * three files, a notes file with a three-stop tour (one stop per file), diffeon serving it, and
+ * headless Chrome stepping the tour.
  *
  * Frames come from the DevTools screencast (each with its own timestamp), so the GIF keeps real
  * timing even when capture stutters. Needs Google Chrome (or CHROME_PATH) and ffmpeg on the PATH.
@@ -26,7 +27,36 @@ const WIDTH = 1080;
 const HEIGHT = 680;
 const FPS = 15;
 
-const BEFORE = `export interface Item {
+/** The made-up change: one kind of change per file, so each tour stop shows a different morph. */
+const FILES: Record<string, { before: string; after: string }> = {
+  "src/format.ts": {
+    before: `export function pad(s: string, n: number): string {
+  return s.padEnd(n);
+}
+
+export function plural(n: number, word: string): string {
+  return n === 1 ? word : word + "s";
+}
+
+export function money(cents: number): string {
+  return "$" + (cents / 100).toFixed(2);
+}
+`,
+    after: `export function money(cents: number): string {
+  return "$" + (cents / 100).toFixed(2);
+}
+
+export function pad(s: string, n: number): string {
+  return s.padEnd(n);
+}
+
+export function plural(n: number, word: string): string {
+  return n === 1 ? word : word + "s";
+}
+`,
+  },
+  "src/cart.ts": {
+    before: `export interface Item {
   name: string;
   price: number;
   qty: number;
@@ -40,66 +70,79 @@ export function total(items: Item[]): number {
   return sum;
 }
 
-export function money(cents: number): string {
-  return "$" + (cents / 100).toFixed(2);
+export function count(items: Item[]): number {
+  return items.reduce((n, it) => n + it.qty, 0);
 }
-
-export function receipt(items: Item[]): string {
-  const lines = items.map((it) => \`\${it.name} x\${it.qty}\`);
-  lines.push("Total: " + money(total(items)));
-  return lines.join("\\n");
-}
-`;
-
-const AFTER = `export function money(cents: number): string {
-  return "$" + (cents / 100).toFixed(2);
-}
-
-export interface Item {
+`,
+    after: `export interface Item {
   name: string;
   price: number;
   qty: number;
 }
 
-export function total(items: Item[], discount = 0): number {
+export function total(items: Item[]): number {
   let sum = 0;
   for (const item of items) {
     sum += item.price * item.qty;
   }
-  return Math.round(sum * (1 - discount));
+  return sum;
 }
+
+export function count(items: Item[]): number {
+  return items.reduce((n, item) => n + item.qty, 0);
+}
+`,
+  },
+  "src/checkout.ts": {
+    before: `import { total, type Item } from "./cart";
+import { money } from "./format";
+
+export function receipt(items: Item[]): string {
+  const lines = items.map((item) => \`\${item.name} x\${item.qty}\`);
+  lines.push("Total: " + money(total(items)));
+  return lines.join("\\n");
+}
+`,
+    after: `import { total, type Item } from "./cart";
+import { money } from "./format";
 
 export function receipt(items: Item[], discount = 0): string {
   const lines = items.map((item) => \`\${item.name} x\${item.qty}\`);
-  if (discount) lines.push(\`-\${discount * 100}%\`);
-  lines.push("Total: " + money(total(items, discount)));
+  const sum = Math.round(total(items) * (1 - discount));
+  if (discount) lines.push(\`Discount: -\${discount * 100}%\`);
+  lines.push("Total: " + money(sum));
   return lines.join("\\n");
 }
-`;
+`,
+  },
+};
 
 const NOTES = {
   version: 1,
+  title: "Add an optional discount to receipts",
   notes: [
     {
       id: "moved",
-      file: "src/cart.ts",
+      file: "src/format.ts",
       lines: { start: 1, end: 3 },
       title: "Moved, not rewritten",
-      body: "`money` only moved to the top so helpers come first. No change inside.",
+      body: "`money` moved to the top of the file, where receipts look for it. No change inside.",
       author: "claude",
+      claim: { kind: "pure-move" },
     },
     {
       id: "rename",
       file: "src/cart.ts",
-      lines: { start: 13, end: 14 },
+      lines: { start: 7, end: 17 },
       title: "`it` → `item`",
-      body: "One rename across every site, nothing else on these lines.",
+      body: "One rename across every site, to match `checkout.ts`. Nothing else changed here.",
       author: "claude",
+      claim: { kind: "rename", from: "it", to: "item" },
     },
     {
       id: "discount",
-      file: "src/cart.ts",
-      lines: { start: 19, end: 22 },
+      file: "src/checkout.ts",
+      lines: { start: 4, end: 10 },
       title: "New: `discount`",
       body: "Optional, defaults to `0`, so existing callers are unchanged.",
       author: "claude",
@@ -120,10 +163,10 @@ mkdirSync(join(repo, "src"), { recursive: true });
 mkdirSync(frames);
 
 run(["git", "init", "-q"], repo);
-writeFileSync(join(repo, "src", "cart.ts"), BEFORE);
+for (const [path, f] of Object.entries(FILES)) writeFileSync(join(repo, path), f.before);
 run(["git", "add", "-A"], repo);
 run(["git", "-c", "user.name=demo", "-c", "user.email=demo@example.com", "commit", "-qm", "before"], repo);
-writeFileSync(join(repo, "src", "cart.ts"), AFTER);
+for (const [path, f] of Object.entries(FILES)) writeFileSync(join(repo, path), f.after);
 const notesFile = join(work, "notes.json");
 writeFileSync(notesFile, JSON.stringify(NOTES));
 
@@ -170,10 +213,12 @@ try {
   await browser.close();
   if (shots.length < 2) throw new Error("no frames captured");
 
-  // Each frame lasts until the next one; the last until the recording ended.
+  // Each frame lasts until the next one; the last until the recording ended. Chrome can deliver
+  // frames out of timestamp order, which would make a negative duration ffmpeg refuses.
+  shots.sort((a, b) => a.at - b.at);
   const tEnd = shots.at(-1)!.at + 1.5;
   const list = shots
-    .map((s, i) => `file '${s.file}'\nduration ${((shots[i + 1]?.at ?? tEnd) - s.at).toFixed(4)}`)
+    .map((s, i) => `file '${s.file}'\nduration ${Math.max(0.001, (shots[i + 1]?.at ?? tEnd) - s.at).toFixed(4)}`)
     .join("\n");
   const listFile = join(work, "frames.txt");
   writeFileSync(listFile, `${list}\nfile '${shots.at(-1)!.file}'\n`);
