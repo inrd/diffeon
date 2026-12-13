@@ -6,8 +6,7 @@ import type { FileOps, LineRange, Op, OpKind } from "../types/ops.ts";
 
 /**
  * Pure helpers for notes, the tour and focus: where an anchor is drawn, which region shows it, the
- * order the tour steps through, and a tiny, safe subset of markdown. No DOM here, so tests can run
- * them.
+ * order the tour steps through. No DOM here, so tests can run them.
  */
 
 /** The file lines one canvas row shows, per side (null: that side shows nothing on the row). */
@@ -138,32 +137,6 @@ export function stackTops(items: ReadonlyArray<{ top: number; height: number }>,
     out.push(top);
     floor = top + it.height + gap;
   }
-  return out;
-}
-
-export type Inline = { kind: "text" | "code" | "strong" | "em"; text: string };
-
-/**
- * A safe subset of inline markdown: `code`, **strong**, *em* / _em_. Everything else stays literal
- * text (the UI renders it with line breaks kept). Never produces HTML.
- */
-export function inlineMarkdown(src: string): Inline[] {
-  const out: Inline[] = [];
-  const push = (kind: Inline["kind"], text: string) => {
-    const last = out.at(-1);
-    if (kind === "text" && last?.kind === "text") last.text += text;
-    else if (text) out.push({ kind, text });
-  };
-  const re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*?)\*|(?<![\w])_([^_\s][^_\n]*?)_(?![\w])/g;
-  let at = 0;
-  for (const m of src.matchAll(re)) {
-    push("text", src.slice(at, m.index));
-    if (m[1] !== undefined) push("code", m[1]);
-    else if (m[2] !== undefined) push("strong", m[2]);
-    else push("em", m[3] ?? m[4]!);
-    at = m.index + m[0].length;
-  }
-  push("text", src.slice(at));
   return out;
 }
 

@@ -16,7 +16,6 @@ import {
   claimLabel,
   coverage,
   firstRow,
-  inlineMarkdown,
   morphRowLines,
   rangeLabel,
   regionFor,
@@ -28,6 +27,7 @@ import {
   type UncoveredRegion,
 } from "./notes.ts";
 import type { LineRange } from "../types/ops.ts";
+import { blockMarkdown, inlineMarkdown, summaryLine, type Block, type Inline } from "./markdown.ts";
 
 const cfg = DEFAULT_TIMELINE;
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => {
@@ -1071,8 +1071,8 @@ function renderAbout(title: string | undefined, description: string | undefined)
   el.hidden = title === undefined && description === undefined;
   if (el.hidden) return;
   $("aboutTitle").replaceChildren(...markdown(h("span", {}), title ?? "About this change").childNodes);
-  // Paragraphs are separated by blank lines; single line breaks stay as they are.
-  $("aboutBody").replaceChildren(...(description ?? "").split(/\n\s*\n/).filter((p) => p.trim()).map((p) => markdown(h("p", {}), p.trim())));
+  $("aboutBody").replaceChildren();
+  markdownBlocks($("aboutBody"), description ?? "");
   setAboutOpen(aboutOpen());
 }
 
@@ -1161,13 +1161,56 @@ function focusOn(m: FocusMessage): void {
   }
 }
 
-/** Appends `text` as a safe subset of markdown (no HTML is ever parsed). */
-function markdown(el: HTMLElement, text: string): HTMLElement {
-  for (const t of inlineMarkdown(text)) el.append(t.kind === "text" ? t.text : h(t.kind, { textContent: t.text }));
+/**
+ * Appends `text` as inline markdown (titles): DOM nodes only, no HTML is ever parsed. The text of
+ * strong, em and links is parsed again (each pass drops delimiters, so it ends); inside a link,
+ * links stay text: a bare URL's text is the URL itself.
+ */
+function markdown(el: HTMLElement, text: string, links = true): HTMLElement {
+  el.append(...inlineMarkdown(text).map((t) => inlineNode(t, links)));
   return el;
 }
 
-const noteTitle = (n: Note) => n.title ?? n.body.split("\n", 1)[0]!.slice(0, 80);
+function inlineNode(t: Inline, links: boolean): Node | string {
+  switch (t.kind) {
+    case "text":
+      return t.text;
+    case "code":
+      return h("code", { textContent: t.text });
+    case "link":
+      if (!links) return t.text;
+      // A link opens a tab of its own; the click must not also toggle or select the card around it.
+      return markdown(h("a", { href: t.href, target: "_blank", rel: "noopener noreferrer", onclick: (e) => e.stopPropagation() }), t.text, false);
+    default:
+      return markdown(h(t.kind, {}), t.text, links);
+  }
+}
+
+/** Appends `text` as markdown blocks (note bodies, the description). */
+function markdownBlocks(el: HTMLElement, text: string): HTMLElement {
+  el.classList.add("md");
+  el.append(...blockMarkdown(text).map(blockNode));
+  return el;
+}
+
+function blockNode(b: Block): HTMLElement {
+  switch (b.kind) {
+    case "p":
+      return markdown(h("p", {}), b.text);
+    case "heading":
+      return markdown(h(`h${Math.min(6, b.level + 2)}` as "h3" | "h4" | "h5" | "h6", {}), b.text);
+    case "code":
+      return h("pre", {}, h("code", { textContent: b.text }));
+    case "quote":
+      return h("blockquote", {}, ...b.blocks.map(blockNode));
+    case "list": {
+      const items = b.items.map((item) => h("li", {}, ...item.map(blockNode)));
+      return b.ordered ? h("ol", { start: b.start }, ...items) : h("ul", {}, ...items);
+    }
+  }
+}
+
+const noteTitle = (n: Note) => n.title ?? summaryLine(n.body).slice(0, 80);
 
 function renderNotes(): void {
   const panel = $("notesPanel");
@@ -1212,7 +1255,7 @@ function renderNotes(): void {
       li.classList.add("outdated");
       li.querySelector("button")!.disabled = true;
       li.title = "The code this note was about changed; it is kept here";
-      li.append(markdown(h("div", { className: "card-body" }), n.body));
+      li.append(markdownBlocks(h("div", { className: "card-body" }), n.body));
       return li;
     }),
   );
@@ -1319,7 +1362,7 @@ function renderCards(path: string): void {
     const card = h("div", { className: `card${n.id === state.activeNote ? " current" : ""}${wrong ? " claim-wrong" : ""}` }, head);
     // A claim the ops contradict is said in full even on a collapsed card: it changes how to read the note.
     if (wrong) card.append(h("div", { className: "claim-found", textContent: `diffeon sees: ${n.check!.found}` }));
-    if (!collapsed) card.append(markdown(h("div", { className: "card-body" }), n.body));
+    if (!collapsed) card.append(markdownBlocks(h("div", { className: "card-body" }), n.body));
     layer.append(card);
     return card;
   });

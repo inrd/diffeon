@@ -107,6 +107,9 @@ While the review is open you can add a note (`diffeon note --session <id> --file
 - `notes[]`: `file` (repository-relative), `lines` (1-based, inclusive) and/or `op`, optional
   `side` (`after` by default), `title`, `body` (markdown, required), `author`, `id` (letters,
   digits, `.`, `_`, `-`; generated when missing), `claim`.
+- Markdown in a `body` and the `description`: paragraphs (single line breaks are kept), `-` and
+  `1.` lists, fenced code, `#` headings, `>` quotes, `code`, **bold**, *italic*, and
+  `[links](https://…)`. HTML, tables and images show as plain text. Titles are inline only.
 - `claim.kind`: `unchanged` (identical text), `whitespace-only` (re-indented or re-wrapped),
   `pure-move` (moved, tokens untouched), `rename` (only an identifier swap, which also covers the
   same word in comments and strings of parsed languages; optional `from` and `to`).

@@ -8,7 +8,6 @@ import type { Note, TourStep } from "../../src/types/notes.ts";
 import {
   coverage,
   firstRow,
-  inlineMarkdown,
   morphRowLines,
   rangeLabel,
   regionFor,
@@ -121,23 +120,7 @@ describe("sidebar lists", () => {
   });
 });
 
-describe("inline markdown", () => {
-  test("code, strong and em; everything else literal, nothing parsed as HTML", () => {
-    expect(inlineMarkdown("Use `a*b` **now**, *maybe* _later_ <b>x</b> snake_case_name")).toEqual([
-      { kind: "text", text: "Use " },
-      { kind: "code", text: "a*b" },
-      { kind: "text", text: " " },
-      { kind: "strong", text: "now" },
-      { kind: "text", text: ", " },
-      { kind: "em", text: "maybe" },
-      { kind: "text", text: " " },
-      { kind: "em", text: "later" },
-      { kind: "text", text: " <b>x</b> snake_case_name" },
-    ]);
-    expect(inlineMarkdown("")).toEqual([]);
-    expect(inlineMarkdown("2 * 3 * 4")).toEqual([{ kind: "text", text: "2 * 3 * 4" }]);
-  });
-
+describe("labels", () => {
   test("range labels", () => {
     expect(rangeLabel("after", { start: 4, end: 4 })).toBe("after L4");
     expect(rangeLabel("before", { start: 4, end: 6 })).toBe("before L4–6");
