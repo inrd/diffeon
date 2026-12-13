@@ -28,6 +28,8 @@ export interface RegionLines {
   inserted: number;
   moved: number;
   edited: number;
+  /** The part of `edited` whose only change is renamed identifiers, on lines that stay whole. */
+  renamed: number;
   shifted: number;
 }
 
@@ -149,7 +151,7 @@ function cut(s: number, e: number, keep: readonly Win[]): Win[] {
 }
 
 function finish(diff: DiffResult, B: Win, A: Win, fold: boolean, context: number, anchors: readonly RegionAnchor[] = []): Region {
-  const lines: RegionLines = { deleted: 0, inserted: 0, moved: 0, edited: 0, shifted: 0 };
+  const lines: RegionLines = { deleted: 0, inserted: 0, moved: 0, edited: 0, renamed: 0, shifted: 0 };
   const ops: Array<{ id: string; at: number }> = [];
   const span = (r: LineRange | null) => (r ? r.end - r.start + 1 : 0);
   for (const o of diff.ops) {
@@ -167,9 +169,12 @@ function finish(diff: DiffResult, B: Win, A: Win, fold: boolean, context: number
       case "move":
         lines.moved += span(o.after);
         break;
-      case "edit":
-        lines.edited += Math.max(span(o.before), span(o.after));
+      case "edit": {
+        const n = Math.max(span(o.before), span(o.after));
+        lines.edited += n;
+        if (o.renameOnly && o.pairs.every((p) => p.shape === undefined)) lines.renamed += n;
         break;
+      }
       case "shift":
         lines.shifted += Math.max(span(o.before), span(o.after));
         break;
@@ -296,11 +301,13 @@ export function prefersClassic(r: Region): boolean {
  * Why a region reads better as a classic diff, or null when motion helps:
  * - `added-removed`: only whole lines appear or vanish (a new file, a deleted block); nothing
  *   moves or changes in place, so the morph would only fade.
+ * - `renamed`: only identifiers are renamed; every line stays put and only words change.
  * - `rewritten`: mostly lines that really vanish and appear.
  */
-export function classicReason(r: Region): "added-removed" | "rewritten" | null {
-  const { deleted, inserted, moved, edited, shifted } = r.lines;
+export function classicReason(r: Region): "added-removed" | "renamed" | "rewritten" | null {
+  const { deleted, inserted, moved, edited, renamed, shifted } = r.lines;
   if (moved + edited + shifted === 0) return "added-removed";
+  if (deleted + inserted + moved + shifted === 0 && renamed === edited) return "renamed";
   if (deleted < REGIONS.classicMinLines || inserted < REGIONS.classicMinLines) return null;
   return (deleted + inserted) / (deleted + inserted + moved + edited + shifted) >= REGIONS.classicChurn ? "rewritten" : null;
 }

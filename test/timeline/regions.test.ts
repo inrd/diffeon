@@ -155,7 +155,16 @@ describe("prefersClassic", () => {
     const r = findRegions(setup(base.join("\n"), inserted.join("\n")).diff);
     expect(r.map(classicReason)).toEqual(["added-removed"]);
   });
-  test("moves, renames and indentation stay as motion", () => {
-    for (const n of ["pure-move", "rename-many", "whitespace-indent", "move-edit"]) expect([n, prefersClassic(regionOf(n))]).toEqual([n, false]);
+  test("moves and indentation stay as motion", () => {
+    for (const n of ["pure-move", "whitespace-indent", "move-edit"]) expect([n, prefersClassic(regionOf(n))]).toEqual([n, false]);
+  });
+  test("a region that only renames identifiers reads better as classic", () => {
+    for (const n of ["rename-many", "rename-in-comments"]) expect([n, classicReason(regionOf(n))]).toEqual([n, "renamed"]);
+    const before = ["const total = count + 1;", "log(count);", "return total;"].join("\n");
+    const renamed = before.replaceAll("count", "items");
+    expect(classicReason(wholeFileRegion(setup(before, renamed).diff))).toBe("renamed");
+    // A rename next to any other change stays a morph.
+    const mixed = renamed.replace("+ 1", "+ 2");
+    expect(classicReason(wholeFileRegion(setup(before, mixed).diff))).toBeNull();
   });
 });

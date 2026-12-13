@@ -571,7 +571,7 @@ function renderBar(): void {
       : `${hunkLabel(r)} · region ${c.region + 1} of ${c.file.regions.length}`;
     const reason = c.file.classicReason(c.region);
     if (reason && view === "classic" && !c.file.override.has(c.region)) {
-      const why = reason === "added-removed" ? "only adds or removes lines" : "is mostly rewritten";
+      const why = { "added-removed": "only adds or removes lines", renamed: "only renames identifiers", rewritten: "is mostly rewritten" }[reason];
       toggle.title = `Classic by default: this region ${why}. Show the morph (c)`;
     }
   }
