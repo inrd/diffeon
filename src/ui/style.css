@@ -65,7 +65,6 @@ main { display: flex; flex-direction: column; min-height: 0; height: 100vh; }
 .player.off { opacity: .4; }
 .scrub { flex: 1 1 260px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
 input[type="range"] { flex: 1; accent-color: var(--sky); }
-.note { margin: 0; padding: 6px 14px; font-size: 13px; color: var(--dim); border-bottom: 1px solid var(--line); }
 .workspace { flex: 1; display: flex; min-height: 0; }
 .stage { position: relative; flex: 1; overflow: auto; background: var(--panel); }
 .stage canvas { position: absolute; top: 0; left: 0; display: block; }

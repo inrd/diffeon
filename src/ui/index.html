@@ -61,8 +61,8 @@
       <span id="hunk" class="hunk dim"></span>
     </div>
     <div class="tabs" role="group" aria-label="View">
-      <button id="vMorph" aria-pressed="true">Morph</button>
-      <button id="vClassic" aria-pressed="false">Classic</button>
+      <button id="vMorph" aria-pressed="true" title="Animated morph (c)">Morph</button>
+      <button id="vClassic" aria-pressed="false" title="Classic diff (c)">Classic</button>
     </div>
     <div class="tabs" role="group" aria-label="Classic layout" id="layoutTabs">
       <button id="lUnified" aria-pressed="true">Unified</button>
@@ -79,7 +79,6 @@
     <button class="btn" id="play">▶ Play</button>
     <label class="scrub"><span>before</span><input id="t" type="range" min="0" max="1000" value="0" aria-label="Timeline from before to after"><span>after</span></label>
   </div>
-  <p id="note" class="note" hidden></p>
   <div class="workspace">
     <div id="stage" class="stage" tabindex="-1">
       <canvas id="canvas"></canvas>

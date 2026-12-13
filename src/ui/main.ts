@@ -397,8 +397,8 @@ function renderBar(): void {
   $<HTMLButtonElement>("prev").disabled = state.at <= 0;
   $<HTMLButtonElement>("next").disabled = state.at >= state.stops.length - 1;
   $("pos").textContent = state.stops.length ? `${state.at + 1} / ${state.stops.length}` : "";
-  const note = $("note");
-  note.hidden = true;
+  // Why a region is classic by default lives in the Classic button's tooltip, not on screen.
+  $("vClassic").title = "Classic diff (c)";
   if (!c) {
     $<HTMLButtonElement>("comment").disabled = true;
     $("path").textContent = state.files.length ? "" : "No changes";
@@ -416,12 +416,8 @@ function renderBar(): void {
       : `${hunkLabel(r)} · region ${c.region + 1} of ${c.file.regions.length}`;
     const reason = c.file.classicReason(c.region);
     if (reason) {
-      const why = reason === "added-removed" ? "only adds or removes lines; nothing moves" : "is mostly rewritten";
-      note.hidden = false;
-      note.textContent =
-        c.file.view(c.region) === "classic"
-          ? `Shown as a classic diff: this region ${why}, so motion would not help. Press c for the morph.`
-          : `This region ${why}; press c for the classic diff.`;
+      const why = reason === "added-removed" ? "only adds or removes lines" : "is mostly rewritten";
+      $("vClassic").title = `Classic by default: this region ${why} (c)`;
     }
   }
   const view = c.region === null ? null : c.file.view(c.region);
