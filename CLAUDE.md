@@ -51,8 +51,8 @@ test/
 | `diffeon [<rev-range> \| --staged \| --worktree]` | start server, open browser, print `{url, session}`. Default: worktree vs HEAD. |
 | `diffeon ops [<range>…] --json` | print ops for every changed file. No server. |
 | `diffeon wait [--session <id>] --json` | block until "Send to agent", print comments, exit 0; distinct non-zero if session closes unsent. |
-| `diffeon note --session <id> --file <p> --line <n> --text <t>` | add a note live. |
-| `diffeon focus --session <id> <path>[:<line>]` | jump the UI. |
+| `diffeon note [--session <id>] --file <p> (--line <n>[-<m>] \| --op <id>) --text <md \| ->` | add a note live. Also `--side`, `--title`, `--author`, `--id`. |
+| `diffeon focus [--session <id>] <path>[:<line>] [--side before\|after]` | jump the UI. |
 | `diffeon skill (show \| install \| status \| uninstall) [--agent <a>]…` | the `diffeon-review` agent skill (`src/cli/skill/SKILL.md`, embedded in the binary), installed for the same agents and folders as solilog's. |
 | `--watch`, `--notes <file.json>`, `--no-open`, `--port <n>` | flags. |
 
@@ -81,7 +81,10 @@ Once milestone 1 ships, changes are additive only; breaking changes bump `versio
   - Top-level ops partition both sides. `rename` has no ranges, only `sites`.
   - The ops JSON carries no file text: the browser gets texts and ops separately.
 - **Comments** (human → agent): `comments[]` with file, line range + side (`before`/`after`),
-  optional op id, optional `note` (id of the agent's note it answers), `body`; overall `verdict` ∈ `approve | changes_requested | none` and free text.
+  optional op id, optional `note` (id of the agent's note it answers), `body`, `outdated` when
+  watch mode removed its lines; overall `verdict` ∈ `approve | changes_requested | none`, free
+  text (`summary`), and optional `action: "commit"` from "Commit & close" (always an approval with
+  no comments: the agent commits without asking, then stops the session's `diffeon`).
 
 ## Engine
 
@@ -104,7 +107,10 @@ so a rename inside a template string or a multi-line comment is not seen (see th
 Canvas text, HiDPI. Phases: deletions fade out → travel (moves on an arc) → insertions fade in.
 Step one hunk/region at a time (`j`/`k`, Space play, arrows scrub); whole-file morph only for small
 files. Classic split/unified fallback per region when motion stops helping; user toggle anytime.
-Sidebar: files, per-file op summary, agent notes, "Send to agent" + verdict. Honour
+The classic view folds long unchanged runs and has a line wrap mode.
+Sidebar: files, per-file op summary, agent notes and tour, the changes no note or tour stop
+covers, "Send to agent" + verdict, "Commit & close". The changeset's title and description show
+above the code. Colour themes live in `render/theme.ts` (picker in the UI). Honour
 `prefers-reduced-motion`.
 
 ## Testing (how you verify your work)
@@ -132,6 +138,8 @@ UPDATE_FIXTURES=1 bun test              # regenerate expected.json snapshots
 bun run dev ops --json                  # run from source (inside some git repo)
 bun run build                           # single binary in dist/
 bun run install-bin [<dir>]             # build + copy to ~/.local/bin (or <dir>)
+bun run smoke                           # build and test the compiled binary (not part of bun test)
+bun run demo                            # re-record docs/demo.gif (needs Chrome + ffmpeg)
 ```
 
 ## Plans and roadmap

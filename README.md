@@ -7,9 +7,6 @@ JSON.
 
 ![diffeon stepping through an agent's tour: a moved function travels, a rename cross-fades, new lines fade in](docs/demo.gif)
 
-> Status: early development. The tour, notes and claims, review comments, `wait`, `ops`, `focus`
-> and watch mode work.
-
 ## The tour
 
 The tour replaces the summary an agent writes at the end of a task: instead of a paragraph in the
