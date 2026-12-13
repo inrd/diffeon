@@ -1,15 +1,15 @@
 import { clear, createSurface, resizeSurface } from "../render/canvas.ts";
 import { drawSplit, drawUnified, splitSize, unifiedSize } from "../render/classic.ts";
 import { drawMorph, morphSize } from "../render/morph.ts";
-import { DEFAULT_TIMELINE, frame } from "../timeline/index.ts";
+import { DEFAULT_TIMELINE, frame, type RegionAnchor } from "../timeline/index.ts";
 import { THEME, rgba } from "../render/theme.ts";
 import type { ReviewComment, ReviewDraft, Side, Verdict } from "../types/comments.ts";
 import type { Note, TourStep } from "../types/notes.ts";
 import type { OpKind } from "../types/ops.ts";
 import type { ChangesetMessage, FocusMessage, NotesMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
-import { carrier } from "../engine/anchors.ts";
+import { carrier, type Carry as Carry } from "../engine/anchors.ts";
 import { carryComments, checkComments, lineLabel, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
-import { carryRegion, FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
+import { anchorKey, carryRegion, FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
 import {
   firstRow,
   inlineMarkdown,
@@ -67,6 +67,8 @@ const state = {
   notesRev: 0,
   /** Position in tourStops(), -1 before the first `n`. */
   tourAt: -1,
+  /** Lines `diffeon focus` pointed at so far; their regions keep showing them (SOL-204). */
+  focused: [] as Anchor[],
   /** Lines highlighted by `diffeon focus` or the current tour stop. Cleared by other navigation. */
   mark: null as Anchor | null,
   /** The note the tour or a click is showing. */
@@ -131,7 +133,7 @@ function status(text: string): void {
 function load(msg: ChangesetMessage): void {
   state.loaded = true;
   state.watching = msg.watching === true;
-  state.files = msg.files.map((f) => new FileModel(f));
+  state.files = msg.files.map((f) => new FileModel(f, anchorsFor(f.ops.path)));
   state.stops = stops(state.files);
   renderHeader(msg);
   restoreDraft();
@@ -174,7 +176,12 @@ function update(msg: ChangesetMessage): void {
     prev.map((f) => ({ path: f.file.ops.path, before: f.file.before, after: f.file.after })),
     msg.files.map((f) => ({ path: f.ops.path, before: f.before, after: f.after })),
   );
-  state.files = msg.files.map((f) => new FileModel(f));
+  // Notes follow right after this message, carried by the server; regions are re-anchored then.
+  state.focused = state.focused.flatMap((a) => {
+    const lines = carry(a.file, a.side, a.lines);
+    return lines ? [{ ...a, lines }] : [];
+  });
+  state.files = msg.files.map((f) => new FileModel(f, anchorsFor(f.ops.path)));
   state.stops = stops(state.files);
   const byPath = new Map(state.files.map((f, i) => [f.file.ops.path, i]));
 
@@ -728,10 +735,51 @@ function restoreDraft(): void {
 
 const fileOrder = () => state.files.map((m) => m.file.ops.path);
 
+/** Lines of `path` that must be shown in place: live notes, tour op stops, focus targets. */
+function anchorsFor(path: string): RegionAnchor[] {
+  const out: RegionAnchor[] = [];
+  for (const n of state.notes) if (n.file === path && !n.outdated) out.push({ side: n.side, lines: n.lines });
+  for (const s of state.tour) if (s.kind === "op" && s.file === path) out.push({ side: s.side, lines: s.lines });
+  for (const a of state.focused) if (a.file === path) out.push({ side: a.side, lines: a.lines });
+  return out;
+}
+
+/**
+ * Rebuilds the regions of files whose anchors changed, so every anchor is inside a region (SOL-204).
+ * Regions only grow or merge, so the current region and morph/classic choices carry over by lines;
+ * the current stop keeps its playback position.
+ */
+function reanchor(): void {
+  const keep: Carry = (_file, _side, lines) => lines;
+  const was = current();
+  let changed = false;
+  state.files = state.files.map((f) => {
+    const anchors = anchorsFor(f.file.ops.path);
+    if (anchorKey(anchors) === f.anchorKey) return f;
+    changed = true;
+    const nf = new FileModel(f.file, anchors);
+    for (const [k, v] of f.override) {
+      const nk = carryRegion(f.file.ops.path, f.regions[k]!, nf.regions, keep);
+      if (nk >= 0 && v !== nf.defaultView(nk)) nf.override.set(nk, v);
+    }
+    return nf;
+  });
+  if (!changed) return;
+  state.stops = stops(state.files);
+  if (!was) return;
+  const fi = was.s.file;
+  const nf = state.files[fi]!;
+  const nk = was.region === null ? -1 : carryRegion(nf.file.ops.path, was.file.regions[was.region]!, nf.regions, keep);
+  const at = state.stops.findIndex((s) => s.file === fi && (nk < 0 || s.region === nk));
+  state.at = Math.max(0, at);
+  renderAll();
+}
+
 function setNotes(msg: NotesMessage): void {
   state.notes = msg.notes;
   state.tour = msg.tour;
   state.notesRev++;
+  reanchor();
   state.tourAt = Math.min(state.tourAt, tourStops(state.notes, state.tour, fileOrder()).length - 1);
   if (state.activeNote && state.notes.find((n) => n.id === state.activeNote)?.outdated) state.activeNote = null;
   if (msg.added) {
@@ -785,7 +833,12 @@ function tourGo(i: number): void {
 }
 
 function focusOn(m: FocusMessage): void {
-  if (m.line !== undefined) return showAnchor({ file: m.file, side: m.side, lines: { start: m.line, end: m.line } });
+  if (m.line !== undefined) {
+    const a = { file: m.file, side: m.side, lines: { start: m.line, end: m.line } };
+    state.focused.push(a);
+    reanchor();
+    return showAnchor(a);
+  }
   const fi = state.files.findIndex((f) => f.file.ops.path === m.file);
   if (fi >= 0) goFile(fi);
 }

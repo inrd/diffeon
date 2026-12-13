@@ -81,6 +81,63 @@ describe("findRegions", () => {
   });
 });
 
+describe("findRegions with anchors (SOL-204)", () => {
+  const base = lines(200);
+  const edited = [...base];
+  edited[20] = "const changedA = 1;";
+  edited[150] = "const changedB = 2;";
+  const { diff, plan } = setup(base.join("\n"), edited.join("\n"));
+  const shows = (r: { before: { start: number; end: number } }[], line: number) => r.some((x) => x.before.start <= line && x.before.end >= line);
+
+  test("an anchor between regions widens the nearest one, which folds the stretch in between", () => {
+    const plain = findRegions(diff);
+    expect(plain.length).toBe(2);
+    expect(shows(plain, 60)).toBe(false);
+    const r = checkRegions(base.join("\n"), edited.join("\n"), diff, plan, [{ side: "after", lines: { start: 60, end: 61 } }]);
+    expect(r.length).toBe(2);
+    expect(r[0]!.before).toEqual({ start: 18, end: 64 });
+    expect(r[1]).toEqual(plain[1]!);
+    expect(r[0]!.folds.map((f) => f.before)).toEqual([{ start: 25, end: 56 }]);
+  });
+
+  test("an anchor in a fold splits the fold around it", () => {
+    const moved = [...base.slice(0, 5), ...base.slice(8, 120), ...base.slice(5, 8), ...base.slice(120)];
+    const s = setup(base.join("\n"), moved.join("\n"));
+    const plain = findRegions(s.diff);
+    expect(plain.length).toBe(1);
+    expect(plain[0]!.folds.length).toBe(1);
+    const r = checkRegions(base.join("\n"), moved.join("\n"), s.diff, s.plan, [{ side: "before", lines: { start: 60, end: 60 } }]);
+    expect(r[0]!.folds.length).toBe(2);
+  });
+
+  test("anchors on both sides of a region, and one bridging two regions merges them", () => {
+    const r = checkRegions(base.join("\n"), edited.join("\n"), diff, plan, [
+      { side: "before", lines: { start: 2, end: 2 } },
+      { side: "after", lines: { start: 199, end: 200 } },
+      { side: "after", lines: { start: 85, end: 85 } },
+    ]);
+    expect(r.length).toBeLessThanOrEqual(2);
+    expect(shows(r, 2) && shows(r, 199) && shows(r, 85)).toBe(true);
+  });
+
+  test("anchors never create a region, and lines outside the file are ignored", () => {
+    const t = lines(100).join("\n");
+    expect(findRegions(setup(t, t).diff, 3, [{ side: "after", lines: { start: 50, end: 50 } }])).toEqual([]);
+    expect(findRegions(diff, 3, [{ side: "after", lines: { start: 500, end: 501 } }])).toEqual(findRegions(diff));
+  });
+
+  test("every fixture keeps its guarantees with anchors at its first, middle and last lines", () => {
+    for (const c of cases) {
+      const { diff: d, plan: p } = setup(c.before, c.after, c.path);
+      const anchors = (["before", "after"] as const).flatMap((side) => {
+        const n = side === "before" ? d.before.lines : d.after.lines;
+        return [1, Math.ceil(n / 2), n].filter((l) => l >= 1).map((l) => ({ side, lines: { start: l, end: l } }));
+      });
+      checkRegions(c.before, c.after, d, p, anchors);
+    }
+  });
+});
+
 describe("prefersClassic", () => {
   const regionOf = (name: string) => {
     const c = cases.find((x) => x.name === name)!;

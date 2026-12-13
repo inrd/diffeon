@@ -1,3 +1,4 @@
+import type { Side } from "../types/comments.ts";
 import type { DiffResult, LineRange, Op } from "../types/ops.ts";
 import type { MorphPlan, PlannedBand, PlannedGlyph } from "./plan.ts";
 
@@ -123,7 +124,31 @@ function close(us: Unit[], B: Win, A: Win, nB: number, nA: number): void {
 
 const isChange = (o: Op) => o.kind !== "same" && o.kind !== "rename" && o.parent === undefined;
 
-function finish(diff: DiffResult, B: Win, A: Win, fold: boolean, context: number): Region {
+/**
+ * Lines the human must be able to see (a note, a tour stop, a focus target). `findRegions` widens
+ * the nearest region to reach them and never folds them away.
+ */
+export interface RegionAnchor {
+  side: Side;
+  lines: LineRange;
+}
+
+/** `[s, e]` minus every interval of `keep`, as the pieces left. */
+function cut(s: number, e: number, keep: readonly Win[]): Win[] {
+  let parts: Win[] = [{ start: s, end: e }];
+  for (const k of keep) {
+    parts = parts.flatMap((p) => {
+      if (k.end < p.start || k.start > p.end) return [p];
+      const out: Win[] = [];
+      if (k.start > p.start) out.push({ start: p.start, end: k.start - 1 });
+      if (k.end < p.end) out.push({ start: k.end + 1, end: p.end });
+      return out;
+    });
+  }
+  return parts;
+}
+
+function finish(diff: DiffResult, B: Win, A: Win, fold: boolean, context: number, anchors: readonly RegionAnchor[] = []): Region {
   const lines: RegionLines = { deleted: 0, inserted: 0, moved: 0, edited: 0, shifted: 0 };
   const ops: Array<{ id: string; at: number }> = [];
   const span = (r: LineRange | null) => (r ? r.end - r.start + 1 : 0);
@@ -158,9 +183,16 @@ function finish(diff: DiffResult, B: Win, A: Win, fold: boolean, context: number
       // Closure guarantees the after side of this part is inside A too.
       const s = Math.max(o.before.start, B.start) + context;
       const e = Math.min(o.before.end, B.end) - context;
-      if (e - s + 1 < REGIONS.foldMin) continue;
       const d = o.after.start - o.before.start;
-      folds.push({ before: { start: s, end: e }, after: { start: s + d, end: e + d } });
+      // Anchored lines stay visible, with `context` lines around them (in before lines: the run maps 1:1).
+      const keep = anchors.map((a) => {
+        const shift = a.side === "before" ? 0 : -d;
+        return { start: a.lines.start + shift - context, end: a.lines.end + shift + context };
+      });
+      for (const p of cut(s, e, keep)) {
+        if (p.end - p.start + 1 < REGIONS.foldMin) continue;
+        folds.push({ before: { start: p.start, end: p.end }, after: { start: p.start + d, end: p.end + d } });
+      }
     }
     folds.sort((x, y) => x.before.start - y.before.start);
   }
@@ -176,9 +208,11 @@ export function wholeFileRegion(diff: DiffResult): Region {
 
 /**
  * Splits a file's changes into self-contained regions (hunks), each with `context` unchanged lines
- * around it. Regions do not overlap and are ordered by position. Pure.
+ * around it. Regions do not overlap and are ordered by position. Each anchor outside every region
+ * widens the nearest one to reach it (the unchanged stretch in between is folded), so it can be
+ * shown in place; anchors never create a region of their own. Pure.
  */
-export function findRegions(diff: DiffResult, context = REGIONS.context): Region[] {
+export function findRegions(diff: DiffResult, context = REGIONS.context, anchors: readonly RegionAnchor[] = []): Region[] {
   const nB = diff.before.lines;
   const nA = diff.after.lines;
   const us = units(diff);
@@ -196,7 +230,42 @@ export function findRegions(diff: DiffResult, context = REGIONS.context): Region
     close(us, B, A, nB, nA);
     wins.push({ B, A });
   }
-  // Merge regions that overlap or touch on either side until none do.
+  wins = merge(wins, us, nB, nA);
+
+  const side = (w: { B: Win; A: Win }, s: Side) => (s === "before" ? w.B : w.A);
+  const valid = anchors.filter((a) => a.lines.start >= 1 && a.lines.end >= a.lines.start && a.lines.end <= (a.side === "before" ? nB : nA));
+  let grew = false;
+  for (const a of valid) {
+    if (!wins.length) break;
+    if (wins.some((w) => overlaps(side(w, a.side), a.lines))) continue;
+    // Nearest window on the anchor's side; an empty one is the point between w.start - 1 and w.start.
+    let best = wins[0]!;
+    let bestGap = Infinity;
+    for (const w of wins) {
+      const x = side(w, a.side);
+      const lo = Math.min(x.start, x.end);
+      const hi = Math.max(x.start, x.end);
+      const gap = a.lines.end < lo ? lo - a.lines.end : a.lines.start > hi ? a.lines.start - hi : 0;
+      if (gap < bestGap) {
+        best = w;
+        bestGap = gap;
+      }
+    }
+    const x = side(best, a.side);
+    const n = a.side === "before" ? nB : nA;
+    grow(x, Math.min(a.lines.start - context, x.start), Math.max(a.lines.end + context, x.end), n);
+    close(us, best.B, best.A, nB, nA);
+    grew = true;
+  }
+  if (grew) wins = merge(wins, us, nB, nA);
+
+  const key = (w: { B: Win; A: Win }) => (empty(w.A) ? w.B.start : w.A.start);
+  wins.sort((x, y) => key(x) - key(y));
+  return wins.map((w) => finish(diff, w.B, w.A, true, context, valid));
+}
+
+/** Merges windows that overlap or touch on either side until none do. */
+function merge(wins: Array<{ B: Win; A: Win }>, us: Unit[], nB: number, nA: number): Array<{ B: Win; A: Win }> {
   const touch = (x: Win, y: Win) => !empty(x) && !empty(y) && x.start <= y.end + 1 && y.start <= x.end + 1;
   for (let merged = true; merged; ) {
     merged = false;
@@ -215,9 +284,7 @@ export function findRegions(diff: DiffResult, context = REGIONS.context): Region
     }
     wins = out;
   }
-  const key = (w: { B: Win; A: Win }) => (empty(w.A) ? w.B.start : w.A.start);
-  wins.sort((x, y) => key(x) - key(y));
-  return wins.map((w) => finish(diff, w.B, w.A, true, context));
+  return wins;
 }
 
 /** Whether a region reads better as a classic diff (see `classicReason`). */

@@ -1,13 +1,16 @@
 import { expect } from "bun:test";
 import type { DiffResult } from "../../src/types/ops.ts";
-import { DEFAULT_TIMELINE, findRegions, foldLabel, frame, slicePlan, type MorphPlan, type Region } from "../../src/timeline/index.ts";
+import { DEFAULT_TIMELINE, findRegions, foldLabel, frame, REGIONS, slicePlan, type MorphPlan, type Region, type RegionAnchor } from "../../src/timeline/index.ts";
 import { renderText, visibleLines } from "./render.ts";
 
 const inWin = (w: { start: number; end: number }, line: number) => line >= w.start && line <= w.end;
 
-/** Structural guarantees of findRegions + slicePlan, and the per-region t = 0 / t = 1 round-trip. */
-export function checkRegions(before: string, after: string, diff: DiffResult, plan: MorphPlan): Region[] {
-  const regions = findRegions(diff);
+/**
+ * Structural guarantees of findRegions + slicePlan, and the per-region t = 0 / t = 1 round-trip.
+ * With `anchors`, also: each one (when the file has changes) is shown, unfolded, by some region.
+ */
+export function checkRegions(before: string, after: string, diff: DiffResult, plan: MorphPlan, anchors: RegionAnchor[] = []): Region[] {
+  const regions = findRegions(diff, REGIONS.context, anchors);
   const tab = DEFAULT_TIMELINE.tabSize;
   const linesB = visibleLines(before, tab);
   const linesA = visibleLines(after, tab);
@@ -48,6 +51,16 @@ export function checkRegions(before: string, after: string, diff: DiffResult, pl
     expect(renderText(frame(s, 1))).toEqual(folded(linesA, r.after, r.folds.map((f) => f.after)));
     expect(s.numbers!.before.length).toBe(s.linesBefore);
     expect(s.numbers!.after.length).toBe(s.linesAfter);
+  }
+  if (regions.length) {
+    for (const a of anchors) {
+      const n = a.side === "before" ? diff.before.lines : diff.after.lines;
+      if (a.lines.start < 1 || a.lines.end > n || a.lines.end < a.lines.start) continue;
+      for (let line = a.lines.start; line <= a.lines.end; line++) {
+        const shown = regions.some((r) => slicePlan(plan, r).numbers![a.side].includes(line));
+        expect([a.side, line, shown]).toEqual([a.side, line, true]);
+      }
+    }
   }
   return regions;
 }

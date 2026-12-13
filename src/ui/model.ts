@@ -1,6 +1,6 @@
 import { splitText } from "../engine/index.ts";
 import { splitRows, unifiedRows, type SplitRow, type UnifiedRow } from "../render/classic.ts";
-import { classicReason, findRegions, planMorph, prefersClassic, REGIONS, slicePlan, wholeFileRegion, type MorphPlan, type Region } from "../timeline/index.ts";
+import { classicReason, findRegions, planMorph, prefersClassic, REGIONS, slicePlan, wholeFileRegion, type MorphPlan, type Region, type RegionAnchor } from "../timeline/index.ts";
 import type { Carry } from "../engine/anchors.ts";
 import type { ReviewFile } from "../types/session.ts";
 
@@ -18,13 +18,18 @@ export class FileModel {
   /** The user's morph/classic choice per region, when it differs from the default. */
   readonly override = new Map<number, View>();
 
-  constructor(readonly file: ReviewFile) {
+  /** Identifies the anchors the regions were built for (see `anchorKey`). */
+  readonly anchorKey: string;
+
+  /** `anchors`: lines that must be shown in place (notes, tour stops, focus); regions widen to reach them. */
+  constructor(readonly file: ReviewFile, anchors: readonly RegionAnchor[] = []) {
+    this.anchorKey = anchorKey(anchors);
     const ops = file.ops;
     this.beforeLines = splitText(file.before).lines;
     this.afterLines = splitText(file.after).lines;
     const changed = ops.ops.some((o) => o.kind !== "same");
     this.whole = changed && Math.max(ops.before.lines, ops.after.lines) <= REGIONS.smallFile;
-    this.regions = ops.status === "binary" || !changed ? [] : this.whole ? [wholeFileRegion(ops)] : findRegions(ops);
+    this.regions = ops.status === "binary" || !changed ? [] : this.whole ? [wholeFileRegion(ops)] : findRegions(ops, REGIONS.context, anchors);
   }
 
   private entry(i: number) {
@@ -84,6 +89,11 @@ export class FileModel {
   view(i: number): View {
     return this.override.get(i) ?? this.defaultView(i);
   }
+}
+
+/** Order-independent identity of a set of anchors. */
+export function anchorKey(anchors: readonly RegionAnchor[]): string {
+  return [...new Set(anchors.map((a) => `${a.side}:${a.lines.start}-${a.lines.end}`))].sort().join(",");
 }
 
 /** A place j/k can step to: a region of a file, or a file with nothing to morph. */
