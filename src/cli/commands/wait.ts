@@ -82,7 +82,7 @@ export async function waitCommand(argv: string[], cwd: string): Promise<number> 
 
 function deliver(doc: ReviewDocument): number {
   printJson(doc);
-  log(`review received: ${doc.verdict}, ${doc.comments.length} comment(s)`);
+  log(`review received: ${doc.verdict}, ${doc.comments.length} comment(s)${doc.action ? `, action ${doc.action}` : ""}`);
   return ExitCode.Ok;
 }
 

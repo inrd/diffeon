@@ -3,7 +3,7 @@ import { drawSplit, drawUnified, splitSize, unifiedSize } from "../render/classi
 import { drawMorph, morphSize } from "../render/morph.ts";
 import { DEFAULT_TIMELINE, frame, type RegionAnchor } from "../timeline/index.ts";
 import { THEME, rgba } from "../render/theme.ts";
-import type { ReviewComment, ReviewDraft, Side, Verdict } from "../types/comments.ts";
+import type { ReviewAction, ReviewComment, ReviewDraft, Side, Verdict } from "../types/comments.ts";
 import type { Note, TourStep } from "../types/notes.ts";
 import type { OpKind } from "../types/ops.ts";
 import type { ChangesetMessage, FocusMessage, NotesMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
@@ -75,6 +75,8 @@ const state = {
   /** The human unfolded the file list while a tour folds it. */
   filesOpen: false,
   reviewOpen: false,
+  /** The action of the review last sent ("Commit & close"), for the sent message. */
+  lastAction: undefined as ReviewAction | undefined,
   /** The first notes message has arrived: a tour opens on its first stop only then (SOL-209). */
   notesSeen: false,
   /** The tour sits on stop 1 only because the page opened there; a `focus` puts it back before it. */
@@ -126,7 +128,7 @@ function connect(): void {
         return sent(msg.sentAt, msg.delivered);
       case "rejected":
         $("sendState").textContent = `Not sent: ${msg.reason}`;
-        $<HTMLButtonElement>("send").disabled = false;
+        renderReview();
         return;
     }
   };
@@ -786,7 +788,7 @@ function renderReview(): void {
     li.append(h("div", { className: "body", textContent: c.body }));
     list.append(li);
   });
-  // Folded, the review is one line: "Review · Approve · 2 comments", and Send.
+  // Folded, the review is its header ("Review · Approve · 2 comments") and the two send buttons.
   const n = state.comments.length;
   const v = verdict();
   const parts = [v === "approve" ? "Approve" : v === "changes_requested" ? "Changes requested" : "", n ? `${n} comment${n === 1 ? "" : "s"}` : ""].filter(Boolean);
@@ -797,6 +799,18 @@ function renderReview(): void {
   $("noComments").hidden = n > 0;
   // An empty changeset (watch mode: everything reverted) can still have comments to send.
   $<HTMLButtonElement>("send").disabled = !state.connected || (state.files.length === 0 && state.comments.length === 0);
+  // "Commit & close" approves as is: line comments or "Request changes" would make it ambiguous.
+  const commit = $<HTMLButtonElement>("commit");
+  const blocker =
+    state.files.length === 0
+      ? "Nothing to commit"
+      : v === "changes_requested"
+        ? "You are requesting changes: use Send"
+        : n > 0
+          ? "Your line comments ask for something: use Send, or delete them to commit as is"
+          : "";
+  commit.disabled = !state.connected || blocker !== "";
+  commit.title = blocker || "Approve, and have the agent commit the change and close this session. The overall comment is sent along (e.g. how to word the commit message).";
 }
 
 function setWaiting(agents: number): void {
@@ -807,12 +821,20 @@ function setWaiting(agents: number): void {
   el.textContent = agents > 0 ? "An agent is waiting for your review." : "";
 }
 
-function sendReview(): void {
+/**
+ * "Send", or "Commit & close" (`commit`): the same review, approved, with `action: "commit"`. The
+ * session stays up: the agent stops it once its `diffeon wait` has the review.
+ */
+function sendReview(commit = false): void {
   if (!state.ws || !state.connected) return;
-  const review: ReviewDraft = { verdict: verdict(), summary: $<HTMLTextAreaElement>("summary").value, comments: state.comments };
-  $<HTMLButtonElement>("send").title = "";
+  const summary = $<HTMLTextAreaElement>("summary").value;
+  const review: ReviewDraft = commit
+    ? { verdict: "approve", summary, comments: [], action: "commit" }
+    : { verdict: verdict(), summary, comments: state.comments };
   const msg: SendReviewMessage = { version: 1, type: "review", review };
   $<HTMLButtonElement>("send").disabled = true;
+  $<HTMLButtonElement>("commit").disabled = true;
+  state.lastAction = review.action;
   state.ws.send(JSON.stringify(msg));
 }
 
@@ -827,7 +849,9 @@ function sent(at: string, delivered: boolean): void {
   el.dataset.kind = "sent";
   el.classList.remove("waiting");
   const time = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  el.textContent = delivered ? `Sent to the agent at ${time}.` : `Sent at ${time}; the agent gets it on its next \`diffeon wait\`.`;
+  const what = state.lastAction === "commit" ? "Commit & close sent" : "Sent";
+  const then = state.lastAction === "commit" ? " It will commit and close this session." : "";
+  el.textContent = delivered ? `${what} to the agent at ${time}.${then}` : `${what} at ${time}; the agent gets it on its next \`diffeon wait\`.${then}`;
 }
 
 // The draft survives a reload of the page (not the end of the session).
@@ -1212,7 +1236,8 @@ $("prev").onclick = prev;
 $("next").onclick = next;
 $("play").onclick = () => setPlaying(!state.playing);
 $("comment").onclick = commentOnRegion;
-$("send").onclick = sendReview;
+$("send").onclick = () => sendReview();
+$("commit").onclick = () => sendReview(true);
 $("aboutToggle").onclick = () => setAboutOpen($("aboutToggle").getAttribute("aria-expanded") !== "true");
 $("filesToggle").onclick = () => {
   state.filesOpen = !state.filesOpen;

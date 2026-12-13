@@ -42,6 +42,11 @@ the code it is about, in the order that makes the change easy to follow.
    `file`, `side`, `lines`, `body`, and `note` when it answers one of your notes) and on `verdict`
    (`approve`, `changes_requested` or `none`) with the free-text `summary`. Exit code 4 means the
    user closed the review without sending. Stop the `diffeon` process you started when done.
+5. **`"action": "commit"`** means the user pressed "Commit & close": the change is approved as it
+   is (the review then has `verdict: "approve"` and no comments). Commit it without asking again,
+   following the project's commit conventions, then stop the `diffeon` process. A non-empty
+   `summary` says how to commit (the message wording, what to leave out): follow it; if it asks
+   for anything beyond the commit itself, ask the user before committing.
 
 While the review is open you can add a note (`diffeon note --session <id> --file <path> --line
 <n>[-<m>] --text <markdown>`) or make the UI jump somewhere (`diffeon focus --session <id>

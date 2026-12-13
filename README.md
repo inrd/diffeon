@@ -29,7 +29,8 @@ follow.
 - **Your comments go back to the agent.** Comment on any line, before or after side, pick a verdict
   (approve, request changes, none), press **Send to agent**. A comment written on a note's lines,
   or while the tour shows it, carries that note's id, so the agent knows which of its explanations
-  you are questioning.
+  you are questioning. Happy with it as it is? **Commit & close** approves and tells the agent to
+  commit and close the review.
 
 ## How code is shown: the morph
 
@@ -138,7 +139,9 @@ Use `ops` to check a claim before making it, e.g. "this is a pure move": a `move
   skill, with an example: `diffeon skill show`.
 - **Review** (`wait`): `{version, session, source, sentAt, verdict, summary, comments[]}`. Each
   comment has `file`, `side` (`before` / `after`), `lines` (1-based, inclusive), `body`, and `op`
-  and `note` when it is about a detected change or answers a note. Types: `src/types/comments.ts`.
+  and `note` when it is about a detected change or answers a note. `"action": "commit"` is added
+  by **Commit & close** (then the verdict is `approve` and there are no comments). Types:
+  `src/types/comments.ts`.
 - **Ops** (`ops --json`): per file, the operations (`same`, `shift`, `move`, `edit`, `rename`,
   `delete`, `insert`) with their before and after ranges, a summary per kind, and the classic diff
   line count. Types: `src/types/ops.ts`.

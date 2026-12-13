@@ -1,4 +1,4 @@
-import { REVIEW_LIMITS, VERDICTS, type ReviewComment, type ReviewDraft, type Side, type Verdict } from "../types/comments.ts";
+import { ACTIONS, REVIEW_LIMITS, VERDICTS, type ReviewAction, type ReviewComment, type ReviewDraft, type Side, type Verdict } from "../types/comments.ts";
 import type { FileOps } from "../types/ops.ts";
 
 /**
@@ -9,12 +9,18 @@ import type { FileOps } from "../types/ops.ts";
  */
 export function parseReviewDraft(raw: unknown, files: readonly FileOps[], noteIds: ReadonlySet<string> = new Set()): ReviewDraft | string {
   if (!isObject(raw)) return "review must be an object";
-  const { verdict, summary, comments } = raw;
+  const { verdict, summary, comments, action } = raw;
   if (typeof verdict !== "string" || !VERDICTS.includes(verdict as Verdict)) return `verdict must be one of ${VERDICTS.join(", ")}`;
   if (typeof summary !== "string") return "summary must be a string";
   if (summary.length > REVIEW_LIMITS.text) return "summary is too long";
   if (!Array.isArray(comments)) return "comments must be an array";
   if (comments.length > REVIEW_LIMITS.comments) return "too many comments";
+  if (action !== undefined) {
+    // "Commit & close" must not be ambiguous: the agent commits without asking.
+    if (typeof action !== "string" || !ACTIONS.includes(action as ReviewAction)) return `action must be one of ${ACTIONS.join(", ")}`;
+    if (verdict !== "approve") return `action ${action} needs the verdict approve`;
+    if (comments.length) return `action ${action} cannot be sent with line comments`;
+  }
   const byPath = new Map(files.map((f) => [f.path, f]));
   const out: ReviewComment[] = [];
   for (const [i, c] of comments.entries()) {
@@ -43,7 +49,9 @@ export function parseReviewDraft(raw: unknown, files: readonly FileOps[], noteId
     if (typeof c.op === "string") comment.op = c.op;
     out.push({ ...comment, ...note });
   }
-  return { verdict: verdict as Verdict, summary, comments: out };
+  const draft: ReviewDraft = { verdict: verdict as Verdict, summary, comments: out };
+  if (action !== undefined) draft.action = action as ReviewAction;
+  return draft;
 }
 
 /**

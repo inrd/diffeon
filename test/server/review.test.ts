@@ -34,6 +34,16 @@ describe("parseReviewDraft", () => {
     expect(parseReviewDraft({ verdict: "approve", summary: "", comments: [] }, [ops])).toEqual({ verdict: "approve", summary: "", comments: [] });
   });
 
+  test("keeps a commit action on an approval without comments, refuses it otherwise", () => {
+    const commit = { verdict: "approve", summary: "say 'fix' in the message", comments: [], action: "commit" };
+    expect(parseReviewDraft(commit, [ops])).toEqual(commit as ReviewDraft);
+    expect(parseReviewDraft({ ...commit, verdict: "none" }, [ops])).toBe("action commit needs the verdict approve");
+    expect(parseReviewDraft({ ...commit, verdict: "changes_requested" }, [ops])).toBe("action commit needs the verdict approve");
+    expect(parseReviewDraft({ ...commit, comments: draft.comments }, [ops])).toBe("action commit cannot be sent with line comments");
+    expect(parseReviewDraft({ ...commit, action: "push" }, [ops])).toBe("action must be one of commit");
+    expect(parseReviewDraft({ ...commit, action: null }, [ops])).toBe("action must be one of commit");
+  });
+
   test.each([
     ["not an object", null],
     ["bad verdict", { ...draft, verdict: "lgtm" }],

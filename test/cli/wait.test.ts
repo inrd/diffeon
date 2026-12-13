@@ -134,6 +134,22 @@ describe("diffeon wait", () => {
     }
   });
 
+  test("Commit & close reaches wait as an approval with action commit; the session keeps running", async () => {
+    const ui = await launch(repo);
+    try {
+      const w = wait(repo, "--session", ui.out.session);
+      await sendReview(ui.out.url, { verdict: "approve", summary: "", comments: [], action: "commit" });
+      const { code, json } = await w.done;
+      expect(code).toBe(ExitCode.Ok);
+      expect(json).toMatchObject({ session: ui.out.session, verdict: "approve", comments: [], action: "commit" });
+      // Closing is the agent's job, once it has the review.
+      expect(ui.p.exitCode).toBeNull();
+    } finally {
+      ui.p.kill("SIGINT");
+      await ui.p.exited;
+    }
+  });
+
   test("without --session, waits on the newest session of the current repository", async () => {
     const mine = await launch(repo);
     const theirs = await launch(other);

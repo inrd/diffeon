@@ -111,8 +111,9 @@ input[type="range"] { flex: 1; accent-color: var(--sky); }
 /* Review */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .review { border-top: 1px solid var(--line); display: grid; max-height: 55vh; overflow: auto; flex: none; }
-.review-line { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 0; }
-.review-line .fold-head { flex: 1; }
+/* The fold head on its own row, then "Commit & close" and "Send" right-aligned under it. */
+.review-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 12px 8px 0; }
+.review-line .fold-head { flex: 1 1 100%; }
 .review-body { display: grid; gap: 8px; padding: 0 12px 10px; }
 .review > .hint { padding: 0 12px 8px; }
 .review > .hint:empty { display: none; }
@@ -135,6 +136,7 @@ textarea {
   border-radius: 8px; padding: 6px 8px; resize: vertical; width: 100%;
 }
 .send { min-width: 72px; }
+.commit { white-space: nowrap; font-size: 13px; margin-left: auto; }
 .waiting { color: var(--mint); }
 .ghost.text { padding: 0 10px; }
 .composer { display: grid; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--bg); }

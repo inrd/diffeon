@@ -15,6 +15,14 @@ export type Verdict = "approve" | "changes_requested" | "none";
 
 export const VERDICTS: readonly Verdict[] = ["approve", "changes_requested", "none"];
 
+/**
+ * What the human asks the agent to do next, beyond reading the review. `commit`: commit the change
+ * as it is, then stop the `diffeon` process of this session. Added with SOL-215.
+ */
+export type ReviewAction = "commit";
+
+export const ACTIONS: readonly ReviewAction[] = ["commit"];
+
 export interface ReviewComment {
   /** Path of the file in the changeset (its `path` in the ops; the new path for a renamed file). */
   file: string;
@@ -45,6 +53,12 @@ export interface ReviewDraft {
   /** Overall free text. May be empty. */
   summary: string;
   comments: ReviewComment[];
+  /**
+   * Set by the "Commit & close" button (SOL-215). A review with an action always has
+   * `verdict: "approve"` and no comments; `summary` may say how to commit (the message, what to
+   * leave out). Absent on a plain "Send".
+   */
+  action?: ReviewAction;
 }
 
 /** What `diffeon wait` prints on stdout. */
