@@ -30,14 +30,18 @@ src/
   ui/        browser only: panels, navigation, notes, comments.
   server/    Bun.serve + WebSocket: serves UI, pushes updates, receives comments.
   git/       reads changesets: file list + full before/after contents.
+  syntax/    tree-sitter: loads the embedded grammars, turns syntax trees into the engine's tokens.
   cli/       argument parsing and commands.
   types/     shared, versioned data formats (Ops, Notes, Comments). Pure types.
 test/
   fixtures/<case>/{before,after}.<ext> + expected ops snapshot.
 ```
 
-- `engine` and `timeline` never import from `render`, `ui`, `server`, `git`, `cli`, and never touch
-  I/O, DOM, `Bun.*` or `process`. They must run under `bun test` with no browser.
+- `engine` and `timeline` never import from `render`, `ui`, `server`, `git`, `syntax`, `cli`, and
+  never touch I/O, DOM, `Bun.*` or `process`. They must run under `bun test` with no browser.
+- `syntax` is server-side only (never in the browser bundle): the engine gets its tokens as data
+  (`DiffOptions.tokens`), and the browser gets the same tokens with each file (`ReviewFile.tokens`),
+  since token ops point at them.
 - The browser receives Ops and computes frames with the same `timeline` code the tests use.
 - `timeline` is a pure function of `t`; no hidden animation state. Playback = advancing `t`.
   `planMorph(before, after, diff)` is computed once, then `frame(plan, t)` is called per frame.
@@ -94,13 +98,21 @@ v1 (port + harden the POC):
 2. Pair leftover lines by token Dice similarity *inside changed regions*; exact-match moves via hash
    lookup across the file. Tie-break by position and neighbourhood. Trivial lines follow their block.
 3. Weighted LIS over pairs → stayed-in-place spine; off-spine pairs are moves, grouped into blocks.
-4. Token LCS within paired lines; single identifier→identifier = swap; same swap at ≥ 2 sites = rename.
+4. Token LCS within paired lines; single word→word of the same kind = swap; same swap at ≥ 2 sites
+   = rename.
 Must also: handle line split/merge, pluggable tokenizer with a generic fallback, CRLF, 5,000-line
 file well under 1 s.
 
 Tunables are `PAIRING` (`engine/pair.ts`) and `MOVES` (`engine/assemble.ts`). A lone moved line
-that is short or also edited is reported as delete + insert, not as a move. Tokens are line-based,
-so a rename inside a template string or a multi-line comment is not seen (see the tree-sitter issue in solilog).
+that is short or also edited is reported as delete + insert, not as a move.
+
+v2 (milestone 6): files with a shipped grammar (`src/syntax/index.ts`: JS, TS, TSX, Python, Go,
+Rust, C, C++, Java, Bash) are tokenized from a tree-sitter tree. Comments and string text split into
+words, so a rename there is a swap like any other; code inside strings (`${x}`) is code. The tree
+also says which line opens the block a lone `}` closes, so that line follows its own block. Other
+files, or a grammar that fails to load or parse, use the line tokenizer. The ops then carry
+`syntax` (the grammar). The same text can tokenize differently on each side when one file has a
+parse error elsewhere: a `same` op is matched by position, not by token.
 
 ## UI
 

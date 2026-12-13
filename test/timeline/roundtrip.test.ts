@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { diffFile } from "../../src/engine/index.ts";
 import { DEFAULT_TIMELINE, frame, planMorph } from "../../src/timeline/index.ts";
 import { loadFixtures } from "../helpers/fixtures.ts";
 import { largePair } from "../helpers/generate.ts";
 import { renderText, visibleLines } from "../helpers/render.ts";
+import { diffAs, MODES } from "../helpers/syntax.ts";
 
 const tab = DEFAULT_TIMELINE.tabSize;
 const cases = [...(await loadFixtures()), { name: "large", path: "big.ts", ...largePair() }];
 
 describe("t = 0 shows the before text, t = 1 the after text", () => {
-  for (const c of cases) {
-    test(c.name, () => {
-      const plan = planMorph(c.before, c.after, diffFile(c.before, c.after, { path: c.path }));
+  for (const c of cases) for (const mode of MODES) {
+    test(`${c.name} (${mode} tokens)`, () => {
+      const { diff, tokens } = diffAs(c.before, c.after, c.path, mode);
+      const plan = planMorph(c.before, c.after, diff, undefined, tokens);
       expect(renderText(frame(plan, 0))).toEqual(visibleLines(c.before, tab));
       expect(renderText(frame(plan, 1))).toEqual(visibleLines(c.after, tab));
     });
@@ -20,7 +21,8 @@ describe("t = 0 shows the before text, t = 1 the after text", () => {
 
 describe("frame", () => {
   const c = cases.find((x) => x.name === "poc-sample")!;
-  const plan = planMorph(c.before, c.after, diffFile(c.before, c.after, { path: c.path }));
+  const d = diffAs(c.before, c.after, c.path);
+  const plan = planMorph(c.before, c.after, d.diff, undefined, d.tokens);
 
   test("is pure: same t, same frame", () => {
     expect(frame(plan, 0.37)).toEqual(frame(plan, 0.37));

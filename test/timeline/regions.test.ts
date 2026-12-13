@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { diffFile } from "../../src/engine/index.ts";
 import { classicReason, findRegions, frame, planMorph, prefersClassic, slicePlan, wholeFileRegion } from "../../src/timeline/index.ts";
 import { loadFixtures } from "../helpers/fixtures.ts";
 import { largePair } from "../helpers/generate.ts";
 import { checkRegions } from "../helpers/regions.ts";
+import { diffAs } from "../helpers/syntax.ts";
 
 const cases = [...(await loadFixtures()), { name: "large", path: "big.ts", ...largePair() }];
 const setup = (before: string, after: string, path = "x.ts") => {
-  const diff = diffFile(before, after, { path });
-  return { diff, plan: planMorph(before, after, diff) };
+  const { diff, tokens } = diffAs(before, after, path);
+  return { diff, plan: planMorph(before, after, diff, undefined, tokens) };
 };
 const lines = (n: number, tag = "line") => Array.from({ length: n }, (_, k) => `const ${tag}${k} = compute(${k}, "${tag}");`);
 

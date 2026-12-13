@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { diffFile } from "../../src/engine/index.ts";
 import { loadFixtures } from "../helpers/fixtures.ts";
 import { checkInvariants } from "../helpers/invariants.ts";
+import { diffAs } from "../helpers/syntax.ts";
 
 // Expected ops live next to each fixture as expected.json, so changes are reviewable in a diff.
+// They are what the CLI computes: with tree-sitter tokens for every fixture language.
 // Regenerate after an intended engine change with: UPDATE_FIXTURES=1 bun test
 const update = process.env.UPDATE_FIXTURES === "1";
 const fixtures = await loadFixtures();
@@ -13,7 +14,7 @@ const fixtures = await loadFixtures();
 describe("fixture ops", () => {
   for (const f of fixtures) {
     test(f.name, async () => {
-      const result = diffFile(f.before, f.after, { path: f.path });
+      const result = diffAs(f.before, f.after, f.path).diff;
       checkInvariants(f.before, f.after, result);
       const file = join(f.dir, "expected.json");
       const json = JSON.stringify(result, null, 2) + "\n";
@@ -30,7 +31,7 @@ describe("fixture ops", () => {
 describe("fixture expectations", () => {
   const get = (name: string) => {
     const f = fixtures.find((x) => x.name === name)!;
-    return diffFile(f.before, f.after, { path: f.path });
+    return diffAs(f.before, f.after, f.path).diff;
   };
 
   test("pure move: one pure move, no edits", () => {
@@ -94,6 +95,22 @@ describe("fixture expectations", () => {
     expect(get("empty-to-content").ops.map((o) => o.kind)).toEqual(["insert"]);
     expect(get("content-to-empty").ops.map((o) => o.kind)).toEqual(["delete"]);
     expect(get("empty-to-content").before).toEqual({ lines: 0, eol: "none", finalNewline: false });
+  });
+
+  test("rename inside comments and template strings (syntax tokens)", () => {
+    const r = get("rename-in-comments");
+    expect(r.syntax).toBe("typescript");
+    const rename = r.ops.find((o) => o.kind === "rename");
+    expect(rename?.kind === "rename" && [rename.from, rename.to, rename.sites.length]).toEqual(["limit", "capacity", 7]);
+    expect(r.ops.filter((o) => o.kind === "edit").every((o) => o.kind === "edit" && o.renameOnly)).toBe(true);
+    expect(r.summary.changedLines).toEqual({ deleted: 0, inserted: 0 });
+  });
+
+  test("a closing brace follows its own block (syntax structure)", () => {
+    const r = get("wrap-block");
+    // Before line 6 closes the `for word` loop; after line 8 does (line 7 closes the new `if let`).
+    const closer = r.ops.find((o) => o.kind === "shift" && o.before.start === 6);
+    expect(closer?.after).toEqual({ start: 8, end: 8 });
   });
 
   test("CRLF input", () => {

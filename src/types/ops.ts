@@ -33,8 +33,9 @@ export interface TokenRef {
  * Token-level change inside an edited line pair. Whitespace is not a token.
  * - keep: the token is in both lines (it may slide horizontally).
  * - delete / insert: the token only exists on one side.
- * - swap: one identifier replaced by another. `rename` links it to the rename op when the same
- *   swap happens at two or more sites in the file.
+ * - swap: one word replaced by another of the same kind: an identifier, or (with syntax tokens) a
+ *   word inside a comment or string. `rename` links it to the rename op when the same swap happens
+ *   at two or more sites in the file.
  */
 export type TokenOp =
   | { kind: "keep"; before: TokenRef; after: TokenRef }
@@ -116,7 +117,7 @@ export interface RenameSite {
   op: string;
 }
 
-/** The same identifier swap seen at two or more sites. Groups the swaps; carries no line ranges. */
+/** The same word swap seen at two or more sites. Groups the swaps; carries no line ranges. */
 export interface RenameOp extends OpBase {
   kind: "rename";
   before: null;
@@ -147,7 +148,13 @@ export interface OpsSummary {
 
 /** Engine output for one file. */
 export interface DiffResult {
+  /** The line tokenizer's language family (`javascript` also covers TypeScript). */
   language: string;
+  /**
+   * The tree-sitter grammar the tokens came from (e.g. `typescript`, `tsx`, `python`), when the
+   * file was parsed. Absent when the line tokenizer was used. Added in milestone 6.
+   */
+  syntax?: string;
   before: TextInfo;
   after: TextInfo;
   ops: Op[];

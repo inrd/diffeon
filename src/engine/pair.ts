@@ -320,6 +320,7 @@ function pairGlobal(ctx: LineContext, P: Pairing, ia: number[], ib: number[]): v
 function pairTrivial(P: Pairing, anchors: Array<[number, number]>): void {
   const { A, B } = P;
   const same = (i: number, j: number) => A[i]!.text.trim() === B[j]!.text.trim();
+  pairClosers(P, same);
   for (let i = 0; i < A.length; i++) {
     if (!A[i]!.trivial || P.mapA[i] !== -1) continue;
     for (const dir of [-1, 1] as const) {
@@ -334,6 +335,8 @@ function pairTrivial(P: Pairing, anchors: Array<[number, number]>): void {
       }
     }
   }
+  // An opener on a trivial line (`{` alone) may only have paired just now: its closer follows.
+  pairClosers(P, same);
   // Leftover trivial lines pair in order, but only within the same anchor region, so a blank
   // line never jumps across unrelated code.
   const keys = new Map<string, number>();
@@ -351,6 +354,38 @@ function pairTrivial(P: Pairing, anchors: Array<[number, number]>): void {
     if (!ra.length || !rb.length) continue;
     for (const [x, y] of myers(ra.map((i) => key(A[i]!.text)), rb.map((j) => key(B[j]!.text)))) {
       P.add(ra[x]!, ra[x]! + 1, rb[y]!, rb[y]! + 1);
+    }
+  }
+}
+
+/**
+ * Structure (from a syntax tree): a trivial line that closes a block (`}`, `});`) pairs with the
+ * line that closes the same block on the other side, found through the pairing of the lines that
+ * open it. Keeps a moved function's closing brace with the function.
+ */
+function pairClosers(P: Pairing, same: (i: number, j: number) => boolean): void {
+  const { A, B } = P;
+  const closersB = new Map<number, number[]>();
+  for (let j = 0; j < B.length; j++) {
+    const o = B[j]!.closes;
+    if (o < 0 || !B[j]!.trivial || P.mapB[j] !== -1) continue;
+    const list = closersB.get(o);
+    if (list) list.push(j);
+    else closersB.set(o, [j]);
+  }
+  if (closersB.size === 0) return;
+  for (let i = 0; i < A.length; i++) {
+    const o = A[i]!.closes;
+    if (o < 0 || !A[i]!.trivial || P.mapA[i] !== -1 || P.mapA[o] === -1) continue;
+    const g = P.groups[P.mapA[o]!]!;
+    // The opener's partner lines, last first: in a split, the bracket ends up on the last part.
+    search: for (let k = g.b1 - 1; k >= g.b0; k--) {
+      for (const j of closersB.get(k) ?? []) {
+        if (P.mapB[j] === -1 && same(i, j)) {
+          P.add(i, i + 1, j, j + 1);
+          break search;
+        }
+      }
     }
   }
 }

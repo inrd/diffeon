@@ -92,6 +92,10 @@ describe("diffeon (launch the review UI)", () => {
       expect(msg.files[0]!.before).toBe(fixture("pure-move", "before"));
       expect(msg.files[0]!.after).toBe(fixture("pure-move", "after"));
       expect(msg.files[0]!.ops.ops.some((o) => o.kind === "move")).toBe(true);
+      // The browser gets the syntax tokens the engine compared.
+      expect(msg.files[0]!.ops.syntax).toBe("typescript");
+      const lines = fixture("pure-move", "after").split("\n").length - 1;
+      expect(msg.files[0]!.tokens?.after.length).toBe(lines);
 
       const record = join(state, "sessions", `${out.session}.json`);
       const r = JSON.parse(readFileSync(record, "utf8")) as SessionRecord;

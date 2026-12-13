@@ -57,12 +57,23 @@ export interface MorphPlan {
 
 /**
  * Static part of the morph: where every glyph starts and ends. Computed once per file from the
- * texts and the ops; `frame()` then interpolates it for any t.
+ * texts and the ops; `frame()` then interpolates it for any t. `tokens`: the syntax tokens the
+ * ops were computed from (`ReviewFile.tokens`), required when `diff.syntax` is set.
  */
-export function planMorph(before: string, after: string, diff: DiffResult, tabSize = DEFAULT_TIMELINE.tabSize): MorphPlan {
+export function planMorph(
+  before: string,
+  after: string,
+  diff: DiffResult,
+  tabSize = DEFAULT_TIMELINE.tabSize,
+  tokens?: { before: Token[][]; after: Token[][] },
+): MorphPlan {
+  // Token ops point at the tokens the engine compared: the syntax tokens when it had them.
   const tok = getTokenizer(diff.language);
-  const A = side(splitText(before).lines, tok.tokenize, tabSize);
-  const B = side(splitText(after).lines, tok.tokenize, tabSize);
+  const linesA = splitText(before).lines;
+  const linesB = splitText(after).lines;
+  const given = diff.syntax !== undefined && tokens && tokens.before.length === linesA.length && tokens.after.length === linesB.length ? tokens : undefined;
+  const A = side(linesA, given ? (_, y) => given.before[y]! : tok.tokenize, tabSize);
+  const B = side(linesB, given ? (_, y) => given.after[y]! : tok.tokenize, tabSize);
   const glyphs: PlannedGlyph[] = [];
   const bands: PlannedBand[] = [];
   const band = (kind: BandKind, op: string, moving: boolean, p: LinePair) =>
@@ -86,12 +97,16 @@ export function planMorph(before: string, after: string, diff: DiffResult, tabSi
     const moving = isMoving(op);
     switch (op.kind) {
       case "same": {
+        // Identical text, so each glyph keeps its x. Tokens are taken from the after side: with
+        // syntax tokens, the same text can be split differently on each side (a parse error
+        // elsewhere in one file), so the two sides' tokens are not zipped.
         const n = op.before.end - op.before.start + 1;
-        const pairs: LinePair[] = [];
         for (let k = 0; k < n; k++) {
-          pairs.push({ before: { start: op.before.start + k, end: op.before.start + k }, after: { start: op.after.start + k, end: op.after.start + k } });
+          const y0 = op.before.start + k - 1;
+          for (const b of B.range(op.after.start + k, op.after.start + k)) {
+            glyphs.push({ text: b.token.text, token: b.token.kind, role: "keep", moving: false, rename: false, op: op.id, x0: b.x, y0, x1: b.x, y1: b.y });
+          }
         }
-        keepPairs(op.id, pairs, "keep", false);
         break;
       }
       case "shift":
@@ -147,10 +162,10 @@ interface Side {
   at(line: number, col: number): Placed;
 }
 
-function side(lines: string[], tokenize: (l: string) => Token[], tabSize: number): Side {
+function side(lines: string[], tokenize: (line: string, y: number) => Token[], tabSize: number): Side {
   const placed = lines.map((text, y) => {
     const cols = visualColumns(text, tabSize);
-    return tokenize(text).map((token) => ({ token, x: cols[token.col]!, y }));
+    return tokenize(text, y).map((token) => ({ token, x: cols[token.col]!, y }));
   });
   return {
     count: lines.length,

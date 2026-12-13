@@ -1,5 +1,6 @@
 {
   "language": "javascript",
+  "syntax": "typescript",
   "before": {
     "lines": 9,
     "eol": "lf",
@@ -38,11 +39,11 @@
       "kind": "shift",
       "before": {
         "start": 2,
-        "end": 5
+        "end": 4
       },
       "after": {
         "start": 3,
-        "end": 6
+        "end": 5
       },
       "pairs": [
         {
@@ -74,16 +75,6 @@
             "start": 5,
             "end": 5
           }
-        },
-        {
-          "before": {
-            "start": 5,
-            "end": 5
-          },
-          "after": {
-            "start": 6,
-            "end": 6
-          }
         }
       ]
     },
@@ -92,8 +83,8 @@
       "kind": "insert",
       "before": null,
       "after": {
-        "start": 7,
-        "end": 7
+        "start": 6,
+        "end": 6
       },
       "trivial": true
     },
@@ -101,11 +92,11 @@
       "id": "op-5",
       "kind": "same",
       "before": {
-        "start": 6,
+        "start": 5,
         "end": 6
       },
       "after": {
-        "start": 8,
+        "start": 7,
         "end": 8
       }
     },

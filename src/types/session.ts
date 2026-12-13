@@ -36,7 +36,18 @@ export interface ReviewFile {
   ops: FileOps;
   before: string;
   after: string;
+  /**
+   * The tokens the engine compared, when they came from a syntax tree (`ops.syntax` is set). The
+   * browser must draw these, not re-tokenize lines: token ops point at them. Added in milestone 6.
+   */
+  tokens?: { before: WireTokens; after: WireTokens };
 }
+
+/**
+ * Tokens of a text, one array per line: `[col, length, kind, col, length, kind, …]`, with col a
+ * 0-based character offset and kind an index into `TOKEN_KINDS` (`src/engine/tokenize/wire.ts`).
+ */
+export type WireTokens = number[][];
 
 /** Server → browser messages on the session WebSocket. */
 export type ServerMessage = ChangesetMessage | SentMessage | RejectedMessage | WaitingMessage | NotesMessage | FocusMessage;

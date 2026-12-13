@@ -1,4 +1,4 @@
-import { splitText } from "../engine/index.ts";
+import { decodeTokens, splitText, type Token } from "../engine/index.ts";
 import { foldRows, splitRows, unifiedRows, type SplitRow, type UnifiedRow } from "../render/classic.ts";
 import { classicReason, findRegions, planMorph, prefersClassic, REGIONS, slicePlan, wholeFileRegion, type MorphPlan, type Region, type RegionAnchor } from "../timeline/index.ts";
 import type { Carry } from "../engine/anchors.ts";
@@ -13,6 +13,8 @@ export class FileModel {
   readonly whole: boolean;
   readonly beforeLines: string[];
   readonly afterLines: string[];
+  /** The syntax tokens the engine compared (see `ReviewFile.tokens`), if any. */
+  readonly tokens: { before: Token[][]; after: Token[][] } | undefined;
   private fullPlan: MorphPlan | undefined;
   private readonly cache = new Map<number, { plan?: MorphPlan; unified?: UnifiedRow[]; split?: SplitRow[]; cols?: number }>();
   /** The user's morph/classic choice per region, when it differs from the default. */
@@ -27,10 +29,16 @@ export class FileModel {
     const ops = file.ops;
     this.beforeLines = splitText(file.before).lines;
     this.afterLines = splitText(file.after).lines;
+    const tb = file.tokens && ops.syntax !== undefined ? decodeTokens(this.beforeLines, file.tokens.before) : undefined;
+    const ta = file.tokens && ops.syntax !== undefined ? decodeTokens(this.afterLines, file.tokens.after) : undefined;
+    this.tokens = tb && ta ? { before: tb, after: ta } : undefined;
     const changed = ops.ops.some((o) => o.kind !== "same");
     this.whole = changed && Math.max(ops.before.lines, ops.after.lines) <= REGIONS.smallFile;
     this.regions = ops.status === "binary" || !changed ? [] : this.whole ? [wholeFileRegion(ops)] : findRegions(ops, REGIONS.context, anchors);
   }
+
+  /** Tokens of a 1-based line, for highlighting; undefined means tokenize the line. */
+  readonly lineTokens = (side: "before" | "after", line: number): Token[] | undefined => this.tokens?.[side][line - 1];
 
   private entry(i: number) {
     let e = this.cache.get(i);
@@ -41,7 +49,7 @@ export class FileModel {
   plan(i: number): MorphPlan {
     const e = this.entry(i);
     if (!e.plan) {
-      this.fullPlan ??= planMorph(this.file.before, this.file.after, this.file.ops);
+      this.fullPlan ??= planMorph(this.file.before, this.file.after, this.file.ops, undefined, this.tokens);
       e.plan = slicePlan(this.fullPlan, this.regions[i]!);
     }
     return e.plan;

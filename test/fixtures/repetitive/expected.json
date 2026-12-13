@@ -1,5 +1,6 @@
 {
   "language": "c",
+  "syntax": "c",
   "before": {
     "lines": 17,
     "eol": "lf",
@@ -63,12 +64,38 @@
               "before": {
                 "line": 4,
                 "col": 7,
-                "text": "\"gamma\""
+                "text": "\""
               },
               "after": {
                 "line": 4,
                 "col": 7,
-                "text": "\"gamma\""
+                "text": "\""
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 8,
+                "text": "gamma"
+              },
+              "after": {
+                "line": 4,
+                "col": 8,
+                "text": "gamma"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 13,
+                "text": "\""
+              },
+              "after": {
+                "line": 4,
+                "col": 13,
+                "text": "\""
               }
             },
             {

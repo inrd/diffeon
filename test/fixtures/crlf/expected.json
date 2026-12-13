@@ -1,5 +1,6 @@
 {
   "language": "c",
+  "syntax": "c",
   "before": {
     "lines": 7,
     "eol": "crlf",

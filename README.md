@@ -37,11 +37,16 @@ of change it is, not just red and green lines:
 - lines that only shifted glide into place;
 - moved blocks travel on an arc to where they landed (and an edit inside a moved block shows as
   an edit there, not as a delete plus an insert);
-- a renamed identifier cross-fades at every site at once;
+- a renamed identifier cross-fades at every site at once, in comments and strings too;
 - only real deletions and insertions fade out and in.
 
 You step one region at a time and can switch any region to a classic split diff when motion stops
 helping.
+
+Code in JavaScript, TypeScript (and TSX), Python, Go, Rust, C, C++, Java and Bash is parsed with
+[tree-sitter](https://tree-sitter.github.io/) (the grammars are built into the binary), so renames
+inside comments, docstrings and template strings are seen, and a closing brace stays with its own
+block. Other files are compared line by line with a simple tokenizer.
 
 ## Getting started (with an agent)
 
@@ -226,3 +231,6 @@ MIT, see `LICENSE`.
 The colour themes are [Tokyo Night](https://github.com/tokyo-night) by enkia (MIT), with colour
 values from [folke/tokyonight.nvim](https://github.com/folke/tokyonight.nvim), and One Dark and One
 Light from [navarasu/onedark.nvim](https://github.com/navarasu/onedark.nvim) (MIT).
+
+Parsing uses [web-tree-sitter](https://github.com/tree-sitter/tree-sitter) and the tree-sitter
+grammars for JavaScript, TypeScript, Python, Go, Rust, C, C++, Java and Bash, all MIT.

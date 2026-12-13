@@ -1,0 +1,525 @@
+{
+  "language": "rust",
+  "syntax": "rust",
+  "before": {
+    "lines": 12,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "after": {
+    "lines": 15,
+    "eol": "lf",
+    "finalNewline": true
+  },
+  "ops": [
+    {
+      "id": "op-1",
+      "kind": "same",
+      "before": {
+        "start": 1,
+        "end": 2
+      },
+      "after": {
+        "start": 1,
+        "end": 2
+      }
+    },
+    {
+      "id": "op-2",
+      "kind": "insert",
+      "before": null,
+      "after": {
+        "start": 3,
+        "end": 3
+      },
+      "trivial": false
+    },
+    {
+      "id": "op-3",
+      "kind": "edit",
+      "before": {
+        "start": 3,
+        "end": 4
+      },
+      "after": {
+        "start": 4,
+        "end": 5
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 3,
+            "end": 3
+          },
+          "after": {
+            "start": 4,
+            "end": 4
+          },
+          "tokens": [
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 5,
+                "text": "for"
+              },
+              "after": {
+                "line": 4,
+                "col": 9,
+                "text": "for"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 9,
+                "text": "word"
+              },
+              "after": {
+                "line": 4,
+                "col": 13,
+                "text": "word"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 14,
+                "text": "in"
+              },
+              "after": {
+                "line": 4,
+                "col": 18,
+                "text": "in"
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 3,
+                "col": 17,
+                "text": "input"
+              },
+              "after": {
+                "line": 4,
+                "col": 21,
+                "text": "line"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 22,
+                "text": "."
+              },
+              "after": {
+                "line": 4,
+                "col": 25,
+                "text": "."
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 23,
+                "text": "split_whitespace"
+              },
+              "after": {
+                "line": 4,
+                "col": 26,
+                "text": "split_whitespace"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 39,
+                "text": "("
+              },
+              "after": {
+                "line": 4,
+                "col": 42,
+                "text": "("
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 40,
+                "text": ")"
+              },
+              "after": {
+                "line": 4,
+                "col": 43,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 3,
+                "col": 42,
+                "text": "{"
+              },
+              "after": {
+                "line": 4,
+                "col": 45,
+                "text": "{"
+              }
+            }
+          ]
+        },
+        {
+          "before": {
+            "start": 4,
+            "end": 4
+          },
+          "after": {
+            "start": 5,
+            "end": 5
+          },
+          "tokens": [
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 13,
+                "text": "if"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 9,
+                "text": "let"
+              },
+              "after": {
+                "line": 5,
+                "col": 16,
+                "text": "let"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 20,
+                "text": "Ok"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 22,
+                "text": "("
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 13,
+                "text": "n"
+              },
+              "after": {
+                "line": 5,
+                "col": 23,
+                "text": "n"
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 4,
+                "col": 14,
+                "text": ":"
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 4,
+                "col": 16,
+                "text": "u32"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 24,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 20,
+                "text": "="
+              },
+              "after": {
+                "line": 5,
+                "col": 26,
+                "text": "="
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 22,
+                "text": "word"
+              },
+              "after": {
+                "line": 5,
+                "col": 28,
+                "text": "word"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 26,
+                "text": "."
+              },
+              "after": {
+                "line": 5,
+                "col": 32,
+                "text": "."
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 27,
+                "text": "parse"
+              },
+              "after": {
+                "line": 5,
+                "col": 33,
+                "text": "parse"
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 4,
+                "col": 32,
+                "text": "("
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 4,
+                "col": 33,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 4,
+                "col": 34,
+                "text": "."
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 4,
+                "col": 35,
+                "text": "unwrap"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 38,
+                "text": "::"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 40,
+                "text": "<"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 41,
+                "text": "u32"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 44,
+                "text": ">"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 41,
+                "text": "("
+              },
+              "after": {
+                "line": 5,
+                "col": 45,
+                "text": "("
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 4,
+                "col": 42,
+                "text": ")"
+              },
+              "after": {
+                "line": 5,
+                "col": 46,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "delete",
+              "before": {
+                "line": 4,
+                "col": 43,
+                "text": ";"
+              }
+            },
+            {
+              "kind": "insert",
+              "after": {
+                "line": 5,
+                "col": 48,
+                "text": "{"
+              }
+            }
+          ]
+        }
+      ],
+      "renameOnly": false
+    },
+    {
+      "id": "op-4",
+      "kind": "shift",
+      "before": {
+        "start": 5,
+        "end": 5
+      },
+      "after": {
+        "start": 6,
+        "end": 6
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 5,
+            "end": 5
+          },
+          "after": {
+            "start": 6,
+            "end": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "op-5",
+      "kind": "insert",
+      "before": null,
+      "after": {
+        "start": 7,
+        "end": 7
+      },
+      "trivial": true
+    },
+    {
+      "id": "op-6",
+      "kind": "shift",
+      "before": {
+        "start": 6,
+        "end": 6
+      },
+      "after": {
+        "start": 8,
+        "end": 8
+      },
+      "pairs": [
+        {
+          "before": {
+            "start": 6,
+            "end": 6
+          },
+          "after": {
+            "start": 8,
+            "end": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "op-7",
+      "kind": "insert",
+      "before": null,
+      "after": {
+        "start": 9,
+        "end": 9
+      },
+      "trivial": true
+    },
+    {
+      "id": "op-8",
+      "kind": "same",
+      "before": {
+        "start": 7,
+        "end": 12
+      },
+      "after": {
+        "start": 10,
+        "end": 15
+      }
+    }
+  ],
+  "summary": {
+    "ops": {
+      "same": 2,
+      "shift": 2,
+      "move": 0,
+      "edit": 1,
+      "rename": 0,
+      "delete": 0,
+      "insert": 3
+    },
+    "changedLines": {
+      "deleted": 0,
+      "inserted": 3
+    },
+    "classic": {
+      "deleted": 3,
+      "added": 6
+    }
+  }
+}

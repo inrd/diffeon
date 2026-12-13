@@ -107,8 +107,8 @@ While the review is open you can add a note (`diffeon note --session <id> --file
   `side` (`after` by default), `title`, `body` (markdown, required), `author`, `id` (letters,
   digits, `.`, `_`, `-`; generated when missing), `claim`.
 - `claim.kind`: `unchanged` (identical text), `whitespace-only` (re-indented or re-wrapped),
-  `pure-move` (moved, tokens untouched), `rename` (only an identifier swap; optional `from` and
-  `to`).
+  `pure-move` (moved, tokens untouched), `rename` (only an identifier swap, which also covers the
+  same word in comments and strings of parsed languages; optional `from` and `to`).
 - `tour[]`: note ids and `{"file", "op"}` stops, in reading order. Notes left out of the tour are
   still shown, after it.
 - A file that does not fit the changeset is refused with a reason on stderr and exit code 2.

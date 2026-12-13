@@ -1,7 +1,8 @@
 import { makeLexer } from "./lexer.ts";
 import type { Tokenizer } from "./types.ts";
 
-export type { Token, TokenKind, Tokenizer } from "./types.ts";
+export type { Token, TokenKind, Tokenizer, TokenizedText } from "./types.ts";
+export { isWord } from "./types.ts";
 export { makeLexer, type LexerSpec } from "./lexer.ts";
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean);

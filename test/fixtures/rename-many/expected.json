@@ -1,5 +1,6 @@
 {
   "language": "javascript",
+  "syntax": "typescript",
   "before": {
     "lines": 23,
     "eol": "lf",
@@ -505,19 +506,134 @@
               }
             },
             {
-              "kind": "delete",
+              "kind": "keep",
               "before": {
                 "line": 17,
                 "col": 12,
-                "text": "`Counter(${this.count})`"
-              }
-            },
-            {
-              "kind": "insert",
+                "text": "`"
+              },
               "after": {
                 "line": 17,
                 "col": 12,
-                "text": "`Counter(${this.tally})`"
+                "text": "`"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 13,
+                "text": "Counter"
+              },
+              "after": {
+                "line": 17,
+                "col": 13,
+                "text": "Counter"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 20,
+                "text": "("
+              },
+              "after": {
+                "line": 17,
+                "col": 20,
+                "text": "("
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 21,
+                "text": "${"
+              },
+              "after": {
+                "line": 17,
+                "col": 21,
+                "text": "${"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 23,
+                "text": "this"
+              },
+              "after": {
+                "line": 17,
+                "col": 23,
+                "text": "this"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 27,
+                "text": "."
+              },
+              "after": {
+                "line": 17,
+                "col": 27,
+                "text": "."
+              }
+            },
+            {
+              "kind": "swap",
+              "before": {
+                "line": 17,
+                "col": 28,
+                "text": "count"
+              },
+              "after": {
+                "line": 17,
+                "col": 28,
+                "text": "tally"
+              },
+              "rename": "op-14"
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 33,
+                "text": "}"
+              },
+              "after": {
+                "line": 17,
+                "col": 33,
+                "text": "}"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 34,
+                "text": ")"
+              },
+              "after": {
+                "line": 17,
+                "col": 34,
+                "text": ")"
+              }
+            },
+            {
+              "kind": "keep",
+              "before": {
+                "line": 17,
+                "col": 35,
+                "text": "`"
+              },
+              "after": {
+                "line": 17,
+                "col": 35,
+                "text": "`"
               }
             },
             {
@@ -536,7 +652,7 @@
           ]
         }
       ],
-      "renameOnly": false
+      "renameOnly": true
     },
     {
       "id": "op-11",
@@ -1083,6 +1199,17 @@
             "col": 17
           },
           "op": "op-8"
+        },
+        {
+          "before": {
+            "line": 17,
+            "col": 28
+          },
+          "after": {
+            "line": 17,
+            "col": 28
+          },
+          "op": "op-10"
         }
       ]
     },

@@ -7,7 +7,7 @@ import { reviewCommand } from "./commands/review.ts";
 import { skillCommand } from "./commands/skill.ts";
 import { waitCommand } from "./commands/wait.ts";
 import { ExitCode } from "./exit-codes.ts";
-import { log, printJson } from "./io.ts";
+import { flushStdout, log, printJson } from "./io.ts";
 
 export const VERSION = "0.0.0";
 
@@ -61,9 +61,13 @@ export async function run(argv: string[], cwd = process.cwd()): Promise<number> 
 
 if (import.meta.main) {
   run(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (e: unknown) => {
+    async (code) => {
+      await flushStdout();
+      process.exit(code);
+    },
+    async (e: unknown) => {
       log(`internal error: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+      await flushStdout();
       process.exit(ExitCode.Error);
     },
   );

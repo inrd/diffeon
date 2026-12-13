@@ -7,12 +7,14 @@ import { parseNotesDocument, type NotesState } from "../../server/notes.ts";
 import { startServer, type ReviewServer } from "../../server/server.ts";
 import { clearPendingReview, newSessionId, pruneStaleReviews, removeSession, savePendingReview, writeSession } from "../../server/sessions.ts";
 import type { ReviewDocument } from "../../types/comments.ts";
-import type { ChangesetMessage, LaunchResult } from "../../types/session.ts";
+import type { ChangesetMessage, LaunchResult, ReviewFile } from "../../types/session.ts";
+import { encodeTokens } from "../../engine/index.ts";
+import type { Syntax } from "../../syntax/index.ts";
 import { FORMAT_VERSION } from "../../types/version.ts";
 import { parseArgs, UsageError, type ParsedArgs } from "../args.ts";
 import { ExitCode } from "../exit-codes.ts";
 import { fail, log, printJson } from "../io.ts";
-import { opsOf, specFromArgs } from "./ops.ts";
+import { analyze, specFromArgs, syntaxFor } from "./ops.ts";
 
 export const REVIEW_HELP = `usage: diffeon [<rev> | <rev>..<rev> | <rev>...<rev> | <rev> <rev> | --staged | --worktree] [--watch] [--no-open] [--port <n>] [--notes <file.json>] [-- <path>...]`;
 
@@ -49,6 +51,7 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
   let root: string;
   let spec: ChangeSpec;
   let lastKey: string;
+  let syntax: Syntax | null = null;
   try {
     spec = specFromArgs(args.positionals, args.flags);
     if (watching && spec.kind === "revs" && spec.after !== null)
@@ -56,7 +59,8 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
     const cs = readChangeset(cwd, spec, args.rest);
     root = cs.root;
     lastKey = changesetKey(cs);
-    message = changesetMessage(session, cs, watching);
+    syntax = await syntaxFor(cs);
+    message = changesetMessage(session, cs, watching, syntax);
   } catch (e) {
     if (e instanceof UsageError) {
       fail("usage", `${e.message}\n${REVIEW_HELP}`, true);
@@ -103,7 +107,12 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
   let ended = false;
   if (watching) {
     let retries = 0;
+    let running: Promise<void> = Promise.resolve();
+    // One at a time: loading a new grammar is async, and updates must stay in order.
     const recompute = () => {
+      running = running.then(update).catch((e: unknown) => log(`watch: update failed (${e instanceof Error ? e.message : String(e)})`));
+    };
+    const update = async () => {
       if (ended) return;
       let cs: Changeset;
       try {
@@ -118,7 +127,9 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
       const key = changesetKey(cs);
       if (key === lastKey) return;
       lastKey = key;
-      const next = changesetMessage(session, cs, true);
+      syntax = await syntaxFor(cs, syntax);
+      if (ended) return;
+      const next = changesetMessage(session, cs, true, syntax);
       server.update(next);
       log(`watch: updated, ${next.files.length} file(s)`);
     };
@@ -163,14 +174,19 @@ export async function reviewCommand(argv: string[], cwd: string, opts: ReviewOpt
   return ExitCode.Ok;
 }
 
-function changesetMessage(session: string, cs: Changeset, watching: boolean): ChangesetMessage {
-  const doc = opsOf(cs);
+function changesetMessage(session: string, cs: Changeset, watching: boolean, syntax: Syntax | null): ChangesetMessage {
+  const { doc, tokens } = analyze(cs, syntax);
   return {
     version: FORMAT_VERSION,
     type: "changeset",
     session,
     source: doc.source,
-    files: doc.files.map((ops, i) => ({ ops, before: cs.files[i]!.before, after: cs.files[i]!.after })),
+    files: doc.files.map((ops, i) => {
+      const f: ReviewFile = { ops, before: cs.files[i]!.before, after: cs.files[i]!.after };
+      const t = tokens[i];
+      if (t) f.tokens = { before: encodeTokens(t.before.lines), after: encodeTokens(t.after.lines) };
+      return f;
+    }),
     ...(watching ? { watching: true } : {}),
   };
 }

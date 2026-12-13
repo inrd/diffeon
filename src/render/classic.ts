@@ -1,4 +1,4 @@
-import { getTokenizer, type Tokenizer } from "../engine/index.ts";
+import { getTokenizer, type Token } from "../engine/index.ts";
 import { myers } from "../engine/myers.ts";
 import { foldLabel, REGIONS, visualColumns } from "../timeline/index.ts";
 import { codeFont, type Surface } from "./canvas.ts";
@@ -206,6 +206,8 @@ export interface ClassicView {
   scrollY: number;
   language: string;
   tabSize: number;
+  /** The syntax tokens of a 1-based line, when the file has them; else lines are tokenized. */
+  tokens?: (side: "before" | "after", line: number) => Token[] | undefined;
 }
 
 const maxCols = (texts: Iterable<string>, tab: number) => {
@@ -229,10 +231,10 @@ export function splitSize(s: Surface, rows: SplitRow[]): { width: number; height
 }
 
 /**
- * Draws a line's code at x. With `seg`, only that piece, moved to x: the whole line is tokenized and
- * clipped, so a piece keeps the colours its tokens have on the full line.
+ * Draws a line's code (its tokens) at x. With `seg`, only that piece, moved to x: the whole line is
+ * drawn and clipped, so a piece keeps the colours its tokens have on the full line.
  */
-function drawCode(s: Surface, tok: Tokenizer, tab: number, text: string, x: number, y: number, seg?: Seg): void {
+function drawCode(s: Surface, tokens: Token[], tab: number, text: string, x: number, y: number, seg?: Seg): void {
   const { ctx, charWidth: cw } = s;
   const cols = visualColumns(text, tab);
   const piece = seg && (seg[0] > 0 || seg[1] < text.length);
@@ -244,7 +246,7 @@ function drawCode(s: Surface, tok: Tokenizer, tab: number, text: string, x: numb
     ctx.clip();
     x -= cols[seg[0]]! * cw;
   }
-  for (const t of tok.tokenize(text)) {
+  for (const t of tokens) {
     if (piece && (t.col >= seg[1] || t.col + t.text.length <= seg[0])) continue;
     ctx.font = codeFont(t.kind === "comment");
     ctx.fillStyle = tokenColor(t.kind);
@@ -291,7 +293,8 @@ export function drawUnified(s: Surface, rows: UnifiedRow[], v: ClassicView): voi
       continue;
     }
     rowBackground(s, r.kind, 0, y, s.width);
-    drawCode(s, tok, v.tabSize, r.text, codeX, y + LH / 2, r.seg);
+    const toks = (r.kind === "del" ? r.before !== null && v.tokens?.("before", r.before) : r.after !== null && v.tokens?.("after", r.after)) || tok.tokenize(r.text);
+    drawCode(s, toks, v.tabSize, r.text, codeX, y + LH / 2, r.seg);
   }
   // Gutter: before number, after number, sign.
   ctx.fillStyle = THEME.panel;
@@ -346,7 +349,8 @@ export function drawSplit(s: Surface, rows: SplitRow[], v: ClassicView): void {
         ctx.fillText(String(c.line), x0 + g - cw, y + LH / 2);
         ctx.textAlign = "left";
       }
-      drawCode(s, tok, v.tabSize, c.text, x0 + g + THEME.padX - v.scrollX, y + LH / 2, c.seg);
+      const toks = v.tokens?.(side === "left" ? "before" : "after", c.line) ?? tok.tokenize(c.text);
+      drawCode(s, toks, v.tabSize, c.text, x0 + g + THEME.padX - v.scrollX, y + LH / 2, c.seg);
     }
     ctx.restore();
   }

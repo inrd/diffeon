@@ -618,7 +618,7 @@ function draw(): void {
     picker = (row) => pickMorph(numbers, row, state.t);
     rowLines = morphRowLines(numbers, state.t);
   } else {
-    const cv = { ...scroll, language: c.file.file.ops.language, tabSize: cfg.tabSize };
+    const cv = { ...scroll, language: c.file.file.ops.language, tabSize: cfg.tabSize, tokens: c.file.lineTokens };
     if (state.layout === "unified") {
       const rows = unifiedOf(c.file, i);
       size = unifiedSize(surface, rows, cfg.tabSize, state.wrap);

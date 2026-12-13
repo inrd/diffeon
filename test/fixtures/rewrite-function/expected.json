@@ -1,5 +1,6 @@
 {
   "language": "python",
+  "syntax": "python",
   "before": {
     "lines": 16,
     "eol": "lf",

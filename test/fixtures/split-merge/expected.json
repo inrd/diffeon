@@ -1,5 +1,6 @@
 {
   "language": "javascript",
+  "syntax": "typescript",
   "before": {
     "lines": 11,
     "eol": "lf",

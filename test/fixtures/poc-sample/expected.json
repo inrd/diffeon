@@ -1,5 +1,6 @@
 {
   "language": "c",
+  "syntax": "cpp",
   "before": {
     "lines": 22,
     "eol": "lf",
@@ -438,25 +439,12 @@
               "before": {
                 "line": 14,
                 "col": 22,
-                "text": "-"
+                "text": "-2.0f"
               },
               "after": {
                 "line": 9,
                 "col": 26,
-                "text": "-"
-              }
-            },
-            {
-              "kind": "keep",
-              "before": {
-                "line": 14,
-                "col": 23,
-                "text": "2.0f"
-              },
-              "after": {
-                "line": 9,
-                "col": 27,
-                "text": "2.0f"
+                "text": "-2.0f"
               }
             },
             {

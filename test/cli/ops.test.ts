@@ -88,6 +88,7 @@ describe("diffeon ops --json", () => {
     const move = doc.files.find((f) => f.path === "move.ts")!;
     expect(move.ops.some((o) => o.kind === "move" && o.pure)).toBe(true);
     expect(doc.files.find((f) => f.path === "fresh.py")!.language).toBe("python");
+    expect(doc.files.map((f) => f.syntax)).toEqual(["python", "typescript", "typescript"]);
   });
 
   test("--staged: index vs HEAD", () => {
@@ -107,7 +108,25 @@ describe("diffeon ops --json", () => {
       const [counter, image, renamed] = doc.files;
       expect(counter!.ops.some((o) => o.kind === "rename" && o.from === "count" && o.to === "tally")).toBe(true);
       expect(image!.ops).toEqual([]);
+      expect(image!.syntax).toBeUndefined();
       expect(renamed!.ops.filter((o) => o.kind !== "same").map((o) => o.kind)).toEqual(["insert"]);
+    }
+  });
+
+  test("output larger than a pipe buffer arrives whole", () => {
+    const big = mkdtempSync(join(tmpdir(), "diffeon-big-"));
+    try {
+      sh(big, "git", "init", "-q");
+      const lines = (tag: string) => Array.from({ length: 3000 }, (_, k) => `const v${k} = compute(${k}, "${tag}");`).join("\n") + "\n";
+      writeFileSync(join(big, "big.ts"), lines("a"));
+      sh(big, "git", "add", "-A");
+      sh(big, "git", "commit", "-qm", "big");
+      writeFileSync(join(big, "big.ts"), lines("b"));
+      const r = diffeon(big, "ops", "--json");
+      expect(r.stdout.length).toBeGreaterThan(256 * 1024);
+      expect(parse(r.stdout).files[0]!.path).toBe("big.ts");
+    } finally {
+      rmSync(big, { recursive: true, force: true });
     }
   });
 

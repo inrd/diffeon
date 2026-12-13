@@ -3,7 +3,7 @@
  * Release smoke test: builds the single binary (`bun run build` → dist/diffeon) and runs the
  * compiled binary, not `bun run`, against a temporary git repository:
  *
- *   ops --json, the review UI (HTML-import bundle: page, JS and CSS chunks), the WebSocket
+ *   ops --json (with the embedded tree-sitter grammars), the review UI (HTML-import bundle: page, JS and CSS chunks), the WebSocket
  *   changeset, --watch picking up an edit, note, focus, a review sent over the socket and received
  *   by wait, and a clean exit on SIGINT.
  *
@@ -79,6 +79,7 @@ try {
 
   const ops = await run<OpsDocument>("ops", "--json");
   check("ops --json", ops.code === 0 && ops.out.files?.[0]?.ops.some((o) => o.kind === "move") === true, ops.out);
+  check("ops parsed with the embedded tree-sitter grammar", ops.out.files?.[0]?.syntax === "typescript", ops.out.files?.[0]?.syntax ?? "no syntax");
 
   // The review UI, watching.
   const p = Bun.spawn([BIN, "--no-open", "--watch"], { cwd: repo, env, stdout: "pipe", stderr: "inherit" });
@@ -124,6 +125,7 @@ try {
   }
   const first = (await next("changeset")) as ChangesetMessage | null;
   check("WebSocket sends the changeset", first?.files[0]?.ops.path === "a.ts" && first.watching === true);
+  check("changeset carries the syntax tokens", first?.files[0]?.tokens?.after.length === 7);
 
   writeFileSync(join(repo, "a.ts"), "export function b() {\n  return 2;\n}\n\nexport function a() {\n  return 10;\n}\n");
   const updated = await next("changeset");

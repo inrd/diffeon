@@ -1,5 +1,5 @@
 import { Interner } from "./intern.ts";
-import type { Token, Tokenizer } from "./tokenize/index.ts";
+import type { Token, TokenizedText, Tokenizer } from "./tokenize/index.ts";
 
 export interface Line {
   text: string;
@@ -14,6 +14,8 @@ export interface Line {
   key: number;
   /** Blank, or nothing but a few brackets / separators. Follows its neighbours instead of anchoring. */
   trivial: boolean;
+  /** 0-based line that opens the block this line closes (from a syntax tree), or -1. */
+  closes: number;
 }
 
 /** Shared interning state for one before/after comparison. */
@@ -25,12 +27,12 @@ export class LineContext {
 
   constructor(readonly tokenizer: Tokenizer) {}
 
-  build(texts: string[]): Line[] {
-    return texts.map((text) => this.line(text));
+  /** `given`: tokens from a syntax tree, one array per text (else the line tokenizer runs). */
+  build(texts: string[], given?: TokenizedText): Line[] {
+    return texts.map((text, i) => this.line(text, given ? given.lines[i]! : this.tokenizer.tokenize(text), given?.closes?.[i] ?? -1));
   }
 
-  private line(text: string): Line {
-    const tokens = this.tokenizer.tokenize(text);
+  private line(text: string, tokens: Token[], closes: number): Line {
     const ids = new Int32Array(tokens.length);
     let weight = 0;
     let trivial = tokens.length <= 3;
@@ -45,7 +47,7 @@ export class LineContext {
     }
     const sorted = ids.slice().sort();
     const key = this.keys.id(tokens.map((t) => t.text).join("\u0001"));
-    return { text, tokens, ids, sorted, weight, key, trivial };
+    return { text, tokens, ids, sorted, weight, key, trivial, closes };
   }
 
   /** Weighted Dice coefficient of two token multisets, in [0, 1]. */

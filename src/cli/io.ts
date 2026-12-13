@@ -2,7 +2,22 @@ import { FORMAT_VERSION } from "../types/version.ts";
 
 /** stdout is for JSON results only. */
 export function printJson(value: unknown): void {
-  process.stdout.write(JSON.stringify(value) + "\n");
+  const text = JSON.stringify(value) + "\n";
+  // In order, and awaited by `flushStdout` before exit. A reader that went away (EPIPE) is ignored.
+  pending = pending.then(() => Bun.write(Bun.stdout, text)).then(
+    () => {},
+    () => {},
+  );
+}
+
+let pending: Promise<void> = Promise.resolve();
+
+/**
+ * Resolves once everything `printJson` wrote has been handed to the OS. `process.exit` drops
+ * unwritten output when stdout is a pipe (an agent reading `ops --json` got the first 64 KB).
+ */
+export function flushStdout(): Promise<void> {
+  return pending;
 }
 
 /** Everything human-facing goes to stderr. */
