@@ -55,7 +55,7 @@ block. Other files are compared line by line with a simple tokenizer.
    the platform you run it on (macOS or Linux), with [Bun](https://bun.sh) ≥ 1.1:
 
    ```sh
-   git clone <this repo> && cd diffeon
+   git clone https://github.com/inrd/diffeon.git && cd diffeon
    bun install
    bun run install-bin            # builds dist/diffeon and copies it to ~/.local/bin
    diffeon --version
@@ -205,7 +205,7 @@ exists. Files diffeon did not write are never overwritten or removed: if one is 
 ### Running from source
 
 ```sh
-git clone <this repo> && cd diffeon
+git clone https://github.com/inrd/diffeon.git && cd diffeon
 bun install
 bun link            # puts `diffeon` on your PATH (runs the TypeScript with Bun)
 ```
