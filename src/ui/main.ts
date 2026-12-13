@@ -67,6 +67,10 @@ const state = {
   notesRev: 0,
   /** Position in tourStops(), -1 before the first `n`. */
   tourAt: -1,
+  /** The first notes message has arrived: a tour opens on its first stop only then (SOL-209). */
+  notesSeen: false,
+  /** The tour sits on stop 1 only because the page opened there; a `focus` puts it back before it. */
+  tourAuto: false,
   /** Lines `diffeon focus` pointed at so far; their regions keep showing them (SOL-204). */
   focused: [] as Anchor[],
   /** Lines highlighted by `diffeon focus` or the current tour stop. Cleared by other navigation. */
@@ -137,7 +141,8 @@ function load(msg: ChangesetMessage): void {
   state.stops = stops(state.files);
   renderHeader(msg);
   restoreDraft();
-  // Opening the page is not browsing: the tour starts before its first stop.
+  // Opening the page is not browsing: the tour doesn't move here. If the agent gave a tour, the
+  // notes message that follows opens it on its first stop.
   go(0, true, false);
 }
 
@@ -265,7 +270,10 @@ function go(at: number, autoplay: boolean, syncTour = true): void {
   if (syncTour && s.region >= 0) {
     const f = state.files[s.file]!;
     const k = stopInRegion(tourStops(state.notes, state.tour, fileOrder()), state.notes, f.file.ops.path, f.regions, s.region);
-    if (k >= 0) state.tourAt = k;
+    if (k >= 0) {
+      state.tourAt = k;
+      state.tourAuto = false;
+    }
   }
   state.mark = null;
   state.activeNote = null;
@@ -788,6 +796,14 @@ function setNotes(msg: NotesMessage): void {
       }
     }, 4000);
   }
+  // The server sends the notes right after the changeset (and before any `focus`, which then
+  // wins): a session with a tour opens on its first stop.
+  const first = !state.notesSeen;
+  state.notesSeen = true;
+  if (first && state.tour.length && state.tourAt < 0 && tourStops(state.notes, state.tour, fileOrder()).length) {
+    tourGo(0);
+    state.tourAuto = true;
+  }
   renderNotes();
   draw();
 }
@@ -822,6 +838,7 @@ function anchorRow(f: FileModel, i: number, side: Side, lines: LineRange): numbe
 function tourGo(i: number): void {
   const stops = tourStops(state.notes, state.tour, fileOrder());
   if (!stops.length) return;
+  state.tourAuto = false;
   state.tourAt = Math.max(0, Math.min(stops.length - 1, i));
   const a = stepAnchor(stops[state.tourAt]!, state.notes);
   if (a) showAnchor(a, a.note?.id);
@@ -829,6 +846,11 @@ function tourGo(i: number): void {
 }
 
 function focusOn(m: FocusMessage): void {
+  // Focus replaces the tour's automatic opening: the human hasn't seen stop 1 yet, so `n` shows it.
+  if (state.tourAuto) {
+    state.tourAuto = false;
+    state.tourAt = -1;
+  }
   if (m.line !== undefined) {
     const a = { file: m.file, side: m.side, lines: { start: m.line, end: m.line } };
     state.focused.push(a);
