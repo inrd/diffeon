@@ -19,6 +19,15 @@ const draft: ReviewDraft = {
 };
 
 describe("parseReviewDraft", () => {
+  test("keeps a comment's note when the session has that note, refuses an unknown one", () => {
+    const withNote = { ...draft, comments: [{ ...draft.comments[0]!, note: "why" }] };
+    expect(parseReviewDraft(withNote, [ops], new Set(["why"]))).toEqual(withNote);
+    expect(parseReviewDraft(withNote, [ops])).toBe("comments[0].note is not the id of a note of this session");
+    expect(typeof parseReviewDraft({ ...draft, comments: [{ ...draft.comments[0]!, note: 3 }] }, [ops], new Set(["why"]))).toBe("string");
+    const old = { file: "gone.ts", side: "after", lines: { start: 1, end: 1 }, body: "x", outdated: true, note: "why" };
+    expect(parseReviewDraft({ ...draft, comments: [old] }, [ops], new Set(["why"]))).toEqual({ ...draft, comments: [old] as never });
+  });
+
   test("accepts a valid draft and drops unknown fields", () => {
     const raw = { ...draft, extra: 1, comments: [{ ...draft.comments[0], junk: true }] };
     expect(parseReviewDraft(raw, [ops])).toEqual(draft);

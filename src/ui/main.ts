@@ -8,7 +8,7 @@ import type { Note, TourStep } from "../types/notes.ts";
 import type { OpKind } from "../types/ops.ts";
 import type { ChangesetMessage, FocusMessage, NotesMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
 import { carrier, type Carry as Carry } from "../engine/anchors.ts";
-import { carryComments, checkComments, lineLabel, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
+import { carryComments, checkComments, lineLabel, noteFor, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
 import { anchorKey, carryRegion, FileModel, hunkLabel, stops, type Stop, type View } from "./model.ts";
 import {
   claimLabel,
@@ -595,7 +595,8 @@ function pickAt(e: MouseEvent): LinePick | null {
 }
 
 function openComposer(sel: Selection): void {
-  state.selection = sel;
+  // A comment on a note's lines, or written while the tour shows a note, answers that note.
+  state.selection = { ...sel, note: noteFor(state.notes, sel, state.activeNote) ?? null };
   $("composer").hidden = false;
   composerLabel();
   $<HTMLTextAreaElement>("composerBody").focus();
@@ -612,6 +613,27 @@ function composerLabel(): void {
   const f = state.files.find((m) => m.file.ops.path === sel.file);
   const op = f ? opFor(f.file.ops, sel) : undefined;
   $("composerTarget").textContent = `${sel.file} · ${lineLabel(sel)}${op ? ` · ${op}` : ""}`;
+  composerNote();
+}
+
+/** "re: <note title> ✕": the note the comment will answer, which the human can detach. */
+function composerNote(): void {
+  const el = $("composerNote");
+  const n = state.notes.find((x) => x.id === state.selection?.note);
+  el.hidden = !n;
+  if (!n) return el.replaceChildren();
+  const detach = h("button", {
+    type: "button",
+    textContent: "✕",
+    title: "Not about this note",
+    onclick: () => {
+      if (state.selection) state.selection.note = null;
+      composerNote();
+      $<HTMLTextAreaElement>("composerBody").focus();
+    },
+  });
+  detach.setAttribute("aria-label", "Detach the note");
+  el.replaceChildren("re: ", markdown(h("span", {}), noteTitle(n)), detach);
 }
 
 function closeComposer(): void {
@@ -630,6 +652,7 @@ function addComment(): void {
   const c: ReviewComment = { file: sel.file, side: sel.side, lines: sel.lines, body };
   const op = f && !sel.outdated ? opFor(f.file.ops, sel) : undefined;
   if (op) c.op = op;
+  if (sel.note) c.note = sel.note;
   if (sel.outdated) c.outdated = true;
   state.comments = sortComments([...state.comments, c], state.files.map((m) => m.file.ops.path));
   closeComposer();
@@ -682,7 +705,11 @@ function renderReview(): void {
       },
     });
     del.setAttribute("aria-label", "Delete comment");
-    list.append(h("li", { className: "comment" }, h("div", { className: "at" }, jump, del), h("div", { className: "body", textContent: c.body })));
+    const li = h("li", { className: "comment" }, h("div", { className: "at" }, jump, del));
+    const n = c.note !== undefined ? state.notes.find((x) => x.id === c.note) : undefined;
+    if (n) li.append(h("div", { className: "re" }, "re: ", markdown(h("span", {}), noteTitle(n))));
+    li.append(h("div", { className: "body", textContent: c.body }));
+    list.append(li);
   });
   $("count").textContent = state.comments.length ? `· ${state.comments.length}` : "";
   $("noComments").hidden = state.comments.length > 0;
@@ -814,6 +841,8 @@ function setNotes(msg: NotesMessage): void {
     state.tourAuto = true;
   }
   renderNotes();
+  // Comments show the title of the note they answer: a restored draft gets it once notes arrive.
+  renderReview();
   draw();
 }
 

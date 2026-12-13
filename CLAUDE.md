@@ -80,7 +80,7 @@ Once milestone 1 ships, changes are additive only; breaking changes bump `versio
   - Top-level ops partition both sides. `rename` has no ranges, only `sites`.
   - The ops JSON carries no file text: the browser gets texts and ops separately.
 - **Comments** (human → agent): `comments[]` with file, line range + side (`before`/`after`),
-  optional op id, `body`; overall `verdict` ∈ `approve | changes_requested | none` and free text.
+  optional op id, optional `note` (id of the agent's note it answers), `body`; overall `verdict` ∈ `approve | changes_requested | none` and free text.
 
 ## Engine
 

@@ -3,8 +3,9 @@ import { diffFile } from "../../src/engine/index.ts";
 import { splitRows, unifiedRows } from "../../src/render/classic.ts";
 import { findRegions } from "../../src/timeline/index.ts";
 import type { ReviewComment } from "../../src/types/comments.ts";
+import type { Note } from "../../src/types/notes.ts";
 import type { FileOps } from "../../src/types/ops.ts";
-import { lineLabel, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments } from "../../src/ui/comments.ts";
+import { lineLabel, noteFor, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments } from "../../src/ui/comments.ts";
 
 describe("comment helpers", () => {
   test("morph rows mean before lines early and after lines late; folds are not lines", () => {
@@ -65,5 +66,34 @@ describe("comment helpers", () => {
     const c = (file: string, side: "before" | "after", start: number): ReviewComment => ({ file, side, lines: { start, end: start }, body: "." });
     const sorted = sortComments([c("b", "after", 1), c("a", "after", 9), c("a", "before", 20), c("a", "after", 2)], ["a", "b"]);
     expect(sorted.map((x) => `${x.file}:${x.side}:${x.lines.start}`)).toEqual(["a:before:20", "a:after:2", "a:after:9", "b:after:1"]);
+  });
+});
+
+describe("noteFor (SOL-213)", () => {
+  const n = (id: string, file: string, side: "before" | "after", start: number, end: number, outdated = false): Note => ({
+    id,
+    file,
+    side,
+    lines: { start, end },
+    body: id,
+    origin: "sidecar",
+    ...(outdated ? { outdated: true as const } : {}),
+  });
+  const notes = [n("wide", "a.ts", "after", 1, 30), n("narrow", "a.ts", "after", 10, 12), n("old", "a.ts", "before", 10, 12), n("gone", "a.ts", "after", 10, 10, true), n("other", "b.ts", "after", 10, 12)];
+  const sel = (side: "before" | "after", start: number, end = start, file = "a.ts") => ({ file, side, lines: { start, end } });
+
+  test("a comment on a note's lines answers the narrowest note there, on its side, live only", () => {
+    expect(noteFor(notes, sel("after", 11), null)).toBe("narrow");
+    expect(noteFor(notes, sel("after", 20), null)).toBe("wide");
+    expect(noteFor(notes, sel("before", 11), null)).toBe("old");
+    expect(noteFor(notes, sel("before", 40), null)).toBeUndefined();
+  });
+
+  test("the note the tour shows wins when it covers the lines, and answers comments elsewhere in its file", () => {
+    expect(noteFor(notes, sel("after", 11), "wide")).toBe("wide");
+    // Off the shown note's lines, a note that covers them still comes first.
+    expect(noteFor(notes, sel("after", 11), "other")).toBe("narrow");
+    expect(noteFor(notes, sel("before", 40), "wide")).toBe("wide");
+    expect(noteFor(notes, sel("after", 40, 40, "c.ts"), "wide")).toBeUndefined();
   });
 });

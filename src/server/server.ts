@@ -138,7 +138,7 @@ export function startServer(opts: ServerOptions): ReviewServer {
     const m = msg as { version?: unknown; type?: unknown; review?: unknown };
     if (m.version !== FORMAT_VERSION || m.type !== "review")
       return send(ws, { version: FORMAT_VERSION, type: "rejected", reason: "expected a version 1 review message" });
-    const draft = parseReviewDraft(m.review, files);
+    const draft = parseReviewDraft(m.review, files, new Set(notes.notes.map((n) => n.id)));
     if (typeof draft === "string") return send(ws, { version: FORMAT_VERSION, type: "rejected", reason: draft });
     const doc: ReviewDocument = {
       version: FORMAT_VERSION,

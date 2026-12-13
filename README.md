@@ -136,6 +136,8 @@ After finishing a changeset, check and present it:
    it holds, and warns on stderr when it doesn't.
 3. `diffeon --no-open --notes /tmp/diffeon-notes.json` and give the printed `url` to the user.
 4. `diffeon wait --session <session> --json` and act on the returned `comments` and `verdict`.
+   A comment's `note` names the note it answers, when it was written on that note's lines or while
+   the tour showed it.
    A non-zero exit means the user closed the review without sending.
 ```
 

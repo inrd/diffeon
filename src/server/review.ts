@@ -2,11 +2,12 @@ import { REVIEW_LIMITS, VERDICTS, type ReviewComment, type ReviewDraft, type Sid
 import type { FileOps } from "../types/ops.ts";
 
 /**
- * Checks a review draft from the browser against the changeset. Returns the cleaned draft (unknown
+ * Checks a review draft from the browser against the changeset (and a comment's `note` against the
+ * session's note ids). Returns the cleaned draft (unknown
  * fields dropped) or a reason it was refused. The browser is trusted to be ours, but the agent
  * acts on this JSON, so nothing malformed gets through.
  */
-export function parseReviewDraft(raw: unknown, files: readonly FileOps[]): ReviewDraft | string {
+export function parseReviewDraft(raw: unknown, files: readonly FileOps[], noteIds: ReadonlySet<string> = new Set()): ReviewDraft | string {
   if (!isObject(raw)) return "review must be an object";
   const { verdict, summary, comments } = raw;
   if (typeof verdict !== "string" || !VERDICTS.includes(verdict as Verdict)) return `verdict must be one of ${VERDICTS.join(", ")}`;
@@ -19,10 +20,12 @@ export function parseReviewDraft(raw: unknown, files: readonly FileOps[]): Revie
   for (const [i, c] of comments.entries()) {
     const at = `comments[${i}]`;
     if (!isObject(c)) return `${at} must be an object`;
+    if (c.note !== undefined && (typeof c.note !== "string" || !noteIds.has(c.note))) return `${at}.note is not the id of a note of this session`;
+    const note = typeof c.note === "string" ? { note: c.note } : {};
     if (c.outdated !== undefined) {
       const o = outdated(c, at);
       if (typeof o === "string") return o;
-      out.push(o);
+      out.push({ ...o, ...note });
       continue;
     }
     const f = typeof c.file === "string" ? byPath.get(c.file) : undefined;
@@ -38,7 +41,7 @@ export function parseReviewDraft(raw: unknown, files: readonly FileOps[]): Revie
     if (c.body.length > REVIEW_LIMITS.text) return `${at}.body is too long`;
     const comment: ReviewComment = { file: f.path, side, lines: { start: lines.start, end: lines.end }, body: c.body };
     if (typeof c.op === "string") comment.op = c.op;
-    out.push(comment);
+    out.push({ ...comment, ...note });
   }
   return { verdict: verdict as Verdict, summary, comments: out };
 }

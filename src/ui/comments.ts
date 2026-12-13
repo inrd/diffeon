@@ -2,6 +2,7 @@ import { opAt, type Carry } from "../engine/anchors.ts";
 import type { SplitRow, UnifiedRow } from "../render/classic.ts";
 import type { Region } from "../timeline/index.ts";
 import type { ReviewComment, Side } from "../types/comments.ts";
+import type { Note } from "../types/notes.ts";
 import type { FileOps, LineRange } from "../types/ops.ts";
 
 /**
@@ -21,6 +22,8 @@ export interface Selection {
   lines: LineRange;
   /** Watch mode changed these lines while the comment box was open. */
   outdated?: boolean;
+  /** The note the comment will answer (see noteFor); null once the human detached it. */
+  note?: string | null;
 }
 
 /**
@@ -117,4 +120,19 @@ export function checkComments(comments: readonly ReviewComment[], files: readonl
     const { op: _op, ...rest } = c;
     return { ...rest, outdated: true };
   });
+}
+
+/**
+ * The note a comment on `sel` answers: a live note of the same file and side whose lines overlap
+ * the selection (the note shown, `active`, if it is one of them, else the narrowest), or else the
+ * note shown, when it is in the same file (a comment written while the tour stops on it).
+ */
+export function noteFor(notes: readonly Note[], sel: { file: string; side: Side; lines: LineRange }, active: string | null): string | undefined {
+  const live = notes.filter((n) => !n.outdated && n.file === sel.file);
+  const over = live.filter((n) => n.side === sel.side && n.lines.start <= sel.lines.end && sel.lines.start <= n.lines.end);
+  if (active !== null && over.some((n) => n.id === active)) return active;
+  const span = (n: Note) => n.lines.end - n.lines.start;
+  const narrowest = over.reduce<Note | undefined>((best, n) => (best === undefined || span(n) < span(best) ? n : best), undefined);
+  if (narrowest) return narrowest.id;
+  return active !== null && live.some((n) => n.id === active) ? active : undefined;
 }
