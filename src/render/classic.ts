@@ -1,6 +1,6 @@
 import { getTokenizer, type Tokenizer } from "../engine/index.ts";
 import { myers } from "../engine/myers.ts";
-import { visualColumns } from "../timeline/index.ts";
+import { foldLabel, REGIONS, visualColumns } from "../timeline/index.ts";
 import { codeFont, type Surface } from "./canvas.ts";
 import { gutterWidth } from "./morph.ts";
 import { rgba, THEME, tokenColor } from "./theme.ts";
@@ -14,18 +14,23 @@ export interface ClassicLine {
   text: string;
 }
 
-/** One row of a unified diff: a line from before (del), after (ins), or both (same). */
+/**
+ * One row of a unified diff: a line from before (del), after (ins), or both (same), or a fold that
+ * stands for a run of unchanged lines (no line numbers; `text` is its label).
+ */
 export interface UnifiedRow {
-  kind: ClassicKind;
+  kind: ClassicKind | "fold";
   before: number | null;
   after: number | null;
   text: string;
 }
 
-/** One row of a split diff: left is before, right is after; either can be empty. */
+/** One row of a split diff: left is before, right is after; either can be empty. A fold row has
+ *  neither side and carries its label. */
 export interface SplitRow {
   left: ClassicLine | null;
   right: ClassicLine | null;
+  fold?: string;
 }
 
 /**
@@ -55,11 +60,54 @@ export function unifiedRows(before: string[], after: string[], firstBefore = 1, 
   return rows;
 }
 
+/**
+ * Pure: folds long runs of unchanged rows into one "⋯ n unchanged lines" row, as the morph view
+ * does: `context` rows stay visible at each end of a run, and so do rows for which `keep` is true
+ * (a note or focus target), with `context` rows around them. A piece is folded only when at least
+ * `min` rows would be hidden.
+ */
+export function foldRows(rows: readonly UnifiedRow[], keep: (r: UnifiedRow) => boolean, context = REGIONS.context, min = REGIONS.foldMin): UnifiedRow[] {
+  const out: UnifiedRow[] = [];
+  for (let a = 0; a < rows.length; ) {
+    if (rows[a]!.kind !== "same") {
+      out.push(rows[a++]!);
+      continue;
+    }
+    let b = a;
+    while (b + 1 < rows.length && rows[b + 1]!.kind === "same") b++;
+    // Rows of the run that stay visible.
+    const shown = new Set<number>();
+    for (let k = a; k <= b; k++) {
+      if (k < a + context || k > b - context) shown.add(k);
+      if (keep(rows[k]!)) for (let j = k - context; j <= k + context; j++) shown.add(j);
+    }
+    for (let k = a; k <= b; ) {
+      if (shown.has(k)) {
+        out.push(rows[k++]!);
+        continue;
+      }
+      let e = k;
+      while (e + 1 <= b && !shown.has(e + 1)) e++;
+      const n = e - k + 1;
+      if (n >= min) out.push({ kind: "fold", before: null, after: null, text: foldLabel(n) });
+      else out.push(...rows.slice(k, e + 1));
+      k = e + 1;
+    }
+    a = b + 1;
+  }
+  return out;
+}
+
 /** Pure: side-by-side rows; each run of deletions is paired up with the insertions that follow it. */
 export function splitRows(rows: UnifiedRow[]): SplitRow[] {
   const out: SplitRow[] = [];
   for (let k = 0; k < rows.length; ) {
     const r = rows[k]!;
+    if (r.kind === "fold") {
+      out.push({ left: null, right: null, fold: r.text });
+      k++;
+      continue;
+    }
     if (r.kind === "same") {
       out.push({ left: { kind: "same", line: r.before!, text: r.text }, right: { kind: "same", line: r.after!, text: r.text } });
       k++;
@@ -111,8 +159,18 @@ function drawCode(s: Surface, tok: Tokenizer, tab: number, text: string, x: numb
   ctx.font = codeFont();
 }
 
-function rowBackground(s: Surface, kind: ClassicKind, x: number, y: number, w: number): void {
-  if (kind === "same") return;
+/** A fold row: its label in the comment style, on a faint band. */
+function drawFold(s: Surface, label: string, x: number, y: number, w: number, textX: number): void {
+  s.ctx.fillStyle = rgba(THEME.line, 0.35);
+  s.ctx.fillRect(x, y, w, THEME.lineHeight);
+  s.ctx.font = codeFont(true);
+  s.ctx.fillStyle = THEME.dim;
+  s.ctx.fillText(label, textX, y + THEME.lineHeight / 2);
+  s.ctx.font = codeFont();
+}
+
+function rowBackground(s: Surface, kind: ClassicKind | "fold", x: number, y: number, w: number): void {
+  if (kind === "same" || kind === "fold") return;
   const c = kind === "del" ? THEME.pink : THEME.mint;
   s.ctx.fillStyle = rgba(c, kind === "del" ? 0.14 : 0.12);
   s.ctx.fillRect(x, y, w, THEME.lineHeight);
@@ -133,6 +191,10 @@ export function drawUnified(s: Surface, rows: UnifiedRow[], v: ClassicView): voi
   for (let k = first; k < last; k++) {
     const r = rows[k]!;
     const y = THEME.padY + k * LH - v.scrollY;
+    if (r.kind === "fold") {
+      drawFold(s, r.text, 0, y, s.width, codeX);
+      continue;
+    }
     rowBackground(s, r.kind, 0, y, s.width);
     drawCode(s, tok, v.tabSize, r.text, codeX, y + LH / 2);
   }
@@ -169,8 +231,13 @@ export function drawSplit(s: Surface, rows: SplitRow[], v: ClassicView): void {
     ctx.rect(x0, 0, half, s.height);
     ctx.clip();
     for (let k = first; k < last; k++) {
-      const c = rows[k]![side];
+      const row = rows[k]!;
+      const c = row[side];
       const y = THEME.padY + k * LH - v.scrollY;
+      if (row.fold !== undefined) {
+        drawFold(s, row.fold, x0, y, half, x0 + g + THEME.padX);
+        continue;
+      }
       if (!c) {
         ctx.fillStyle = rgba(THEME.bg, 0.5);
         ctx.fillRect(x0, y, half, LH);

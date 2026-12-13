@@ -1,5 +1,5 @@
 import { splitText } from "../engine/index.ts";
-import { splitRows, unifiedRows, type SplitRow, type UnifiedRow } from "../render/classic.ts";
+import { foldRows, splitRows, unifiedRows, type SplitRow, type UnifiedRow } from "../render/classic.ts";
 import { classicReason, findRegions, planMorph, prefersClassic, REGIONS, slicePlan, wholeFileRegion, type MorphPlan, type Region, type RegionAnchor } from "../timeline/index.ts";
 import type { Carry } from "../engine/anchors.ts";
 import type { ReviewFile } from "../types/session.ts";
@@ -22,7 +22,7 @@ export class FileModel {
   readonly anchorKey: string;
 
   /** `anchors`: lines that must be shown in place (notes, tour stops, focus); regions widen to reach them. */
-  constructor(readonly file: ReviewFile, anchors: readonly RegionAnchor[] = []) {
+  constructor(readonly file: ReviewFile, private readonly anchors: readonly RegionAnchor[] = []) {
     this.anchorKey = anchorKey(anchors);
     const ops = file.ops;
     this.beforeLines = splitText(file.before).lines;
@@ -62,12 +62,16 @@ export class FileModel {
     const e = this.entry(i);
     if (!e.unified) {
       const r = this.regions[i]!;
-      e.unified = unifiedRows(
+      const rows = unifiedRows(
         this.beforeLines.slice(r.before.start - 1, r.before.end),
         this.afterLines.slice(r.after.start - 1, r.after.end),
         r.before.start,
         r.after.start,
       );
+      // Whole-file regions are small enough to show every line, as the morph does.
+      const at = (side: "before" | "after", line: number | null) =>
+        line !== null && this.anchors.some((a) => a.side === side && line >= a.lines.start && line <= a.lines.end);
+      e.unified = this.whole ? rows : foldRows(rows, (row) => at("before", row.before) || at("after", row.after));
     }
     return e.unified;
   }
