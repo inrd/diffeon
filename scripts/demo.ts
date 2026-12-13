@@ -29,89 +29,116 @@ const FPS = 15;
 
 /** The made-up change: one kind of change per file, so each tour stop shows a different morph. */
 const FILES: Record<string, { before: string; after: string }> = {
-  "src/format.ts": {
-    before: `export function pad(s: string, n: number): string {
-  return s.padEnd(n);
+  "src/vec.ts": {
+    before: `export interface Vec {
+  x: number;
+  y: number;
 }
 
-export function plural(n: number, word: string): string {
-  return n === 1 ? word : word + "s";
+export function add(a: Vec, b: Vec): Vec {
+  return { x: a.x + b.x, y: a.y + b.y };
 }
 
-export function money(cents: number): string {
-  return "$" + (cents / 100).toFixed(2);
+export function scale(v: Vec, k: number): Vec {
+  return { x: v.x * k, y: v.y * k };
+}
+
+export function lerp(a: Vec, b: Vec, t: number): Vec {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 `,
-    after: `export function money(cents: number): string {
-  return "$" + (cents / 100).toFixed(2);
+    after: `export interface Vec {
+  x: number;
+  y: number;
 }
 
-export function pad(s: string, n: number): string {
-  return s.padEnd(n);
+export function lerp(a: Vec, b: Vec, t: number): Vec {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
-export function plural(n: number, word: string): string {
-  return n === 1 ? word : word + "s";
-}
-`,
-  },
-  "src/cart.ts": {
-    before: `export interface Item {
-  name: string;
-  price: number;
-  qty: number;
+export function add(a: Vec, b: Vec): Vec {
+  return { x: a.x + b.x, y: a.y + b.y };
 }
 
-export function total(items: Item[]): number {
-  let sum = 0;
-  for (const it of items) {
-    sum += it.price * it.qty;
-  }
-  return sum;
-}
-
-export function count(items: Item[]): number {
-  return items.reduce((n, it) => n + it.qty, 0);
-}
-`,
-    after: `export interface Item {
-  name: string;
-  price: number;
-  qty: number;
-}
-
-export function total(items: Item[]): number {
-  let sum = 0;
-  for (const item of items) {
-    sum += item.price * item.qty;
-  }
-  return sum;
-}
-
-export function count(items: Item[]): number {
-  return items.reduce((n, item) => n + item.qty, 0);
+export function scale(v: Vec, k: number): Vec {
+  return { x: v.x * k, y: v.y * k };
 }
 `,
   },
-  "src/checkout.ts": {
-    before: `import { total, type Item } from "./cart";
-import { money } from "./format";
+  "src/particles.ts": {
+    before: `import { add, scale, type Vec } from "./vec";
 
-export function receipt(items: Item[]): string {
-  const lines = items.map((item) => \`\${item.name} x\${item.qty}\`);
-  lines.push("Total: " + money(total(items)));
-  return lines.join("\\n");
+export interface Particle {
+  pos: Vec;
+  vel: Vec;
+  life: number;
+}
+
+export function step(ps: Particle[], dt: number): Particle[] {
+  return ps
+    .map((p) => ({
+      ...p,
+      pos: add(p.pos, scale(p.vel, dt)),
+      life: p.life - dt,
+    }))
+    .filter((p) => p.life > 0);
 }
 `,
-    after: `import { total, type Item } from "./cart";
-import { money } from "./format";
+    after: `import { add, scale, type Vec } from "./vec";
 
-export function receipt(items: Item[], discount = 0): string {
-  const lines = items.map((item) => \`\${item.name} x\${item.qty}\`);
-  const sum = Math.round(total(items) * (1 - discount));
-  if (discount) lines.push(\`Discount: -\${discount * 100}%\`);
-  lines.push("Total: " + money(sum));
-  return lines.join("\\n");
+export interface Particle {
+  pos: Vec;
+  vel: Vec;
+  life: number;
+}
+
+export function step(ps: Particle[], dt: number): Particle[] {
+  return ps
+    .map((spark) => ({
+      ...spark,
+      pos: add(spark.pos, scale(spark.vel, dt)),
+      life: spark.life - dt,
+    }))
+    .filter((spark) => spark.life > 0);
+}
+`,
+  },
+  "src/emitter.ts": {
+    before: `import type { Particle } from "./particles";
+import { scale, type Vec } from "./vec";
+
+export function burst(
+  at: Vec,
+  count: number,
+  speed: number,
+): Particle[] {
+  const out: Particle[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2;
+    const dir = { x: Math.cos(angle), y: Math.sin(angle) };
+    out.push({ pos: at, vel: scale(dir, speed), life: 1 });
+  }
+  return out;
+}
+`,
+    after: `import type { Particle } from "./particles";
+import { scale, type Vec } from "./vec";
+
+export function burst(
+  at: Vec,
+  count: number,
+  speed: number,
+  jitter = 0,
+): Particle[] {
+  const out: Particle[] = [];
+  for (let i = 0; i < count; i++) {
+    const wobble = (Math.random() - 0.5) * jitter;
+    const angle = (i / count) * Math.PI * 2 + wobble;
+    const dir = { x: Math.cos(angle), y: Math.sin(angle) };
+    const life = 1 + wobble;
+    out.push({ pos: at, vel: scale(dir, speed), life });
+  }
+  return out;
 }
 `,
   },
@@ -119,36 +146,38 @@ export function receipt(items: Item[], discount = 0): string {
 
 const NOTES = {
   version: 1,
-  title: "Add an optional discount to receipts",
+  title: "Add jitter to particle bursts",
+  description:
+    "Explosions spawned perfect rings of sparks. `burst` can now jitter each spark's angle and lifetime.\n\nThe other two files are tidy-ups with no behaviour change: a move and a rename.",
   notes: [
     {
       id: "moved",
-      file: "src/format.ts",
-      lines: { start: 1, end: 3 },
+      file: "src/vec.ts",
+      lines: { start: 6, end: 8 },
       title: "Moved, not rewritten",
-      body: "`money` moved to the top of the file, where receipts look for it. No change inside.",
+      body: "`lerp` moved up next to `Vec`, where the easing code looks for it. No change inside.",
       author: "claude",
       claim: { kind: "pure-move" },
     },
     {
       id: "rename",
-      file: "src/cart.ts",
-      lines: { start: 7, end: 17 },
-      title: "`it` → `item`",
-      body: "One rename across every site, to match `checkout.ts`. Nothing else changed here.",
+      file: "src/particles.ts",
+      lines: { start: 9, end: 17 },
+      title: "`p` → `spark`",
+      body: "One rename across every site, so `step` reads like the rest of the effects code. Nothing else changed here.",
       author: "claude",
-      claim: { kind: "rename", from: "it", to: "item" },
+      claim: { kind: "rename", from: "p", to: "spark" },
     },
     {
-      id: "discount",
-      file: "src/checkout.ts",
-      lines: { start: 4, end: 10 },
-      title: "New: `discount`",
-      body: "Optional, defaults to `0`, so existing callers are unchanged.",
+      id: "jitter",
+      file: "src/emitter.ts",
+      lines: { start: 4, end: 19 },
+      title: "New: `jitter`",
+      body: "Nudges each spark's angle and lifetime so bursts stop looking like perfect rings. Defaults to `0`, so existing effects are unchanged.",
       author: "claude",
     },
   ],
-  tour: ["moved", "rename", "discount"],
+  tour: ["moved", "rename", "jitter"],
 };
 
 function run(cmd: string[], cwd: string): void {
