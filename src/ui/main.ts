@@ -8,6 +8,7 @@ import type { Note, TourStep } from "../types/notes.ts";
 import type { OpKind } from "../types/ops.ts";
 import type { ChangesetMessage, FocusMessage, NotesMessage, SendReviewMessage, ServerMessage } from "../types/session.ts";
 import { carrier, type Carry as Carry } from "../engine/anchors.ts";
+import { hasReview, reviewMarkdown } from "./review-markdown.ts";
 import { carryComments, checkComments, lineLabel, noteFor, opFor, pickMorph, pickSplit, pickUnified, regionSelection, select, sortComments, type LinePick, type Selection } from "./comments.ts";
 import { anchorKey, carryRegion, FileModel, hunkLabel, type View } from "./model.ts";
 import { placeOf, sequence, stepAt, stepKey, stepLabel, type SequenceFile, type Step } from "./sequence.ts";
@@ -102,6 +103,11 @@ const state = {
   /** The human unfolded the file list while a tour folds it. */
   filesOpen: false,
   reviewOpen: false,
+  /** What was compared, for the copied review's heading. */
+  source: { before: "", after: "" },
+  /** A `diffeon wait` has called this session: "Commit & close" makes sense (SOL-222). */
+  agentSeen: false,
+  agents: 0,
   /** The action of the review last sent ("Commit & close"), for the sent message. */
   lastAction: undefined as ReviewAction | undefined,
   /** The first notes message has arrived: a tour opens on its first stop only then (SOL-209). */
@@ -146,7 +152,7 @@ function connect(): void {
       case "changeset":
         return state.loaded ? update(msg) : load(msg);
       case "waiting":
-        return setWaiting(msg.agents);
+        return setWaiting(msg.agents, msg.agentSeen === true);
       case "notes":
         return setNotes(msg);
       case "focus":
@@ -188,6 +194,7 @@ function renderHeader(msg: ChangesetMessage): void {
   const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const src = $("source");
   src.textContent = `${msg.source.before} → ${msg.source.after}`;
+  state.source = msg.source;
   if (state.watching) {
     src.append(h("span", { className: "live", textContent: state.updatedAt ? ` · updated ${time(state.updatedAt)}` : " · watching" }));
     src.title = "Updates live as files change (--watch)";
@@ -861,15 +868,66 @@ function renderReview(): void {
           ? "Your line comments ask for something: use Send, or delete them to commit as is"
           : "";
   commit.disabled = !state.connected || blocker !== "";
+  // Run by hand, nobody would commit: the button waits for an agent to show up (SOL-222).
+  commit.hidden = !state.agentSeen;
+  updateCopy();
   commit.title = blocker || "Approve, and have the agent commit the change and close this session. The overall comment is sent along (e.g. how to word the commit message).";
 }
 
-function setWaiting(agents: number): void {
+/** Copy needs something to copy; the overall comment changes it without a re-render. */
+function updateCopy(): void {
+  $<HTMLButtonElement>("copy").disabled = !hasReview({ verdict: verdict(), summary: $<HTMLTextAreaElement>("summary").value, comments: state.comments });
+}
+
+function setWaiting(agents: number, agentSeen: boolean): void {
+  state.agents = agents;
+  if (agentSeen !== state.agentSeen) {
+    state.agentSeen = agentSeen;
+    renderReview();
+  }
   const el = $("sendState");
-  if (el.dataset.kind === "sent" && agents === 0) return;
+  if ((el.dataset.kind === "sent" || el.dataset.kind === "copied") && agents === 0) return;
+  showWaiting();
+}
+
+function showWaiting(): void {
+  const el = $("sendState");
   el.dataset.kind = "waiting";
-  el.classList.toggle("waiting", agents > 0);
-  el.textContent = agents > 0 ? "An agent is waiting for your review." : "";
+  el.classList.toggle("waiting", state.agents > 0);
+  el.textContent =
+    state.agents > 0
+      ? "An agent is waiting for your review."
+      : state.agentSeen
+        ? ""
+        : "No agent is listening: Send keeps your review for the next `diffeon wait`, or copy it as Markdown.";
+}
+
+/** "Copy as Markdown": the draft as it is, for an agent's chat or a PR. The draft is kept. */
+async function copyReview(): Promise<void> {
+  const text = reviewMarkdown({
+    source: state.source,
+    verdict: verdict(),
+    summary: $<HTMLTextAreaElement>("summary").value,
+    comments: state.comments,
+    lines: (file, side) => {
+      const f = state.files[fileIndex(file)];
+      return f ? (side === "before" ? f.beforeLines : f.afterLines) : undefined;
+    },
+    noteTitle: (id) => {
+      const n = state.notes.find((x) => x.id === id);
+      return n ? noteTitle(n) : undefined;
+    },
+  });
+  const el = $("sendState");
+  el.classList.remove("waiting");
+  try {
+    await navigator.clipboard.writeText(text);
+    el.dataset.kind = "copied";
+    el.textContent = "Review copied as Markdown. It stays here until you send or clear it.";
+  } catch {
+    el.dataset.kind = "copied";
+    el.textContent = "Could not copy: the browser refused clipboard access.";
+  }
 }
 
 /**
@@ -1290,6 +1348,7 @@ $("play").onclick = () => setPlaying(!state.playing);
 $("comment").onclick = commentOnRegion;
 $("send").onclick = () => sendReview();
 $("commit").onclick = () => sendReview(true);
+$("copy").onclick = () => void copyReview();
 $("aboutToggle").onclick = () => setAboutOpen($("aboutToggle").getAttribute("aria-expanded") !== "true");
 $("filesToggle").onclick = () => {
   state.filesOpen = !state.filesOpen;
@@ -1307,7 +1366,10 @@ document.addEventListener("pointerdown", (e) => {
 $("keys").onclick = (e) => {
   if (e.target === $("keys")) toggleKeys(false);
 };
-$("summary").addEventListener("input", saveDraft);
+$("summary").addEventListener("input", () => {
+  saveDraft();
+  updateCopy();
+});
 for (const el of document.querySelectorAll<HTMLInputElement>('input[name="verdict"]'))
   el.addEventListener("change", () => {
     saveDraft();

@@ -99,9 +99,9 @@ describe("review loop on the server", () => {
     try {
       const b = await browser(server.port, session);
       expect((await b.next("changeset")).files.length).toBe(1);
-      expect((await b.next("waiting")).agents).toBe(0);
+      expect(await b.next("waiting")).toMatchObject({ agents: 0, agentSeen: false });
       const waiting = fetch(waitUrl(server.port, session), { method: "POST" });
-      expect((await b.next("waiting")).agents).toBe(1);
+      expect(await b.next("waiting")).toMatchObject({ agents: 1, agentSeen: true });
       b.send(draft);
       const ack = await b.next("sent");
       expect(ack.delivered).toBe(true);
@@ -109,7 +109,8 @@ describe("review loop on the server", () => {
       expect(res.status).toBe(200);
       const doc = (await res.json()) as ReviewDocument;
       expect(doc).toEqual({ version: 1, session, source: { before: "HEAD", after: "worktree" }, sentAt: ack.sentAt, ...draft });
-      expect((await b.next("waiting")).agents).toBe(0);
+      // Once an agent has waited, it stays known: "Commit & close" stays offered (SOL-222).
+      expect(await b.next("waiting")).toMatchObject({ agents: 0, agentSeen: true });
       b.ws.close();
     } finally {
       await server.stop();
@@ -141,6 +142,25 @@ describe("review loop on the server", () => {
         () => "dropped",
       );
       expect([410, "dropped"]).toContain(closed);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("a wait that takes a pending review tells the UI an agent is there, and later tabs too", async () => {
+    const session = newSessionId();
+    const server = startServer({ session, message: message(session), port: 0 });
+    try {
+      const b = await browser(server.port, session);
+      expect((await b.next("waiting")).agentSeen).toBe(false);
+      b.send({ verdict: "approve", summary: "", comments: [] });
+      expect((await b.next("sent")).delivered).toBe(false);
+      expect((await fetch(waitUrl(server.port, session), { method: "POST" })).status).toBe(200);
+      expect(await b.next("waiting")).toMatchObject({ agents: 0, agentSeen: true });
+      const later = await browser(server.port, session);
+      expect((await later.next("waiting")).agentSeen).toBe(true);
+      b.ws.close();
+      later.ws.close();
     } finally {
       await server.stop();
     }

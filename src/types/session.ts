@@ -86,6 +86,12 @@ export interface WaitingMessage {
   version: FormatVersion;
   type: "waiting";
   agents: number;
+  /**
+   * True once any `diffeon wait` has called this session (blocked or picking up a pending review),
+   * and from then on: an agent is on the other end. The UI offers "Commit & close" only then
+   * (SOL-222). Added with SOL-222.
+   */
+  agentSeen?: boolean;
 }
 
 /** Every note and the tour. Sent after the changeset, and again whenever a note is added. */

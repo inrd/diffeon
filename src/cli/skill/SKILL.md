@@ -38,7 +38,8 @@ the code it is about, in the order that makes the change easy to follow.
    `{"url", "session"}` on stdout; give the `url` to the user. Read stderr: a `warning:` line means
    a claim does not hold (fix the note or the code, then restart). Use the same revision arguments
    as in step 1 (`--staged`, `HEAD~2..HEAD`, …; the default is the worktree against `HEAD`).
-4. **Wait for the review:** `diffeon wait --session <session> --json`. Act on `comments` (each has
+4. **Wait for the review:** `diffeon wait --session <session> --json`, right after the review
+   starts: the UI offers "Commit & close" only once a `wait` has called. Act on `comments` (each has
    `file`, `side`, `lines`, `body`, and `note` when it answers one of your notes) and on `verdict`
    (`approve`, `changes_requested` or `none`) with the free-text `summary`. Exit code 4 means the
    user closed the review without sending. Stop the `diffeon` process you started when done.

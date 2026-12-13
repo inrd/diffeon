@@ -148,7 +148,8 @@ textarea {
   border-radius: 8px; padding: 6px 8px; resize: vertical; width: 100%;
 }
 .send { min-width: 72px; }
-.commit { white-space: nowrap; font-size: 13px; margin-left: auto; }
+.copy, .commit { white-space: nowrap; font-size: 13px; }
+.copy { margin-left: auto; }
 .waiting { color: var(--mint); }
 .ghost.text { padding: 0 10px; }
 .composer { display: grid; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--bg); }

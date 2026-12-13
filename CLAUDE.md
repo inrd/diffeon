@@ -121,9 +121,10 @@ Step one hunk/region at a time (`j`/`k`, Space play, arrows scrub); whole-file m
 files. Classic split/unified fallback per region when motion stops helping; user toggle anytime.
 The classic view folds long unchanged runs and has a line wrap mode.
 Sidebar: files, per-file op summary, agent notes and tour, the changes no note or tour stop
-covers, "Send to agent" + verdict, "Commit & close". The changeset's title and description show
-above the code. Colour themes live in `render/theme.ts` (picker in the UI). Honour
-`prefers-reduced-motion`.
+covers, "Send to agent" + verdict, "Copy" (the review as Markdown), and "Commit & close" (only
+once a `diffeon wait` has called the session: run by hand, nobody would commit). The
+changeset's title and description show above the code. Colour themes live in `render/theme.ts`
+(picker in the UI). Honour `prefers-reduced-motion`.
 
 ## Testing (how you verify your work)
 

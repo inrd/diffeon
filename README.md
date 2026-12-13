@@ -27,7 +27,10 @@ follow.
   (approve, request changes, none), press **Send to agent**. A comment written on a note's lines,
   or while the tour shows it, carries that note's id, so the agent knows which of its explanations
   you are questioning. Happy with it as it is? **Commit & close** approves and tells the agent to
-  commit and close the review.
+  commit and close the review (shown once an agent has called `diffeon wait`).
+- **Running it yourself?** With no agent listening, **Send** keeps your review for the next
+  `diffeon wait`, and **Copy** puts it on the clipboard as Markdown (each comment quotes its lines),
+  ready to paste into an agent's chat or a PR.
 
 ## How code is shown: the morph
 

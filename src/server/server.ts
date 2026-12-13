@@ -68,6 +68,8 @@ export function startServer(opts: ServerOptions): ReviewServer {
   let pending: ReviewDocument | null = null;
   /** Blocked `wait` calls; each gets the next review, or null when the session ends. */
   const waiters = new Set<(r: ReviewDocument | null) => void>();
+  /** A `wait` has called this session at least once: an agent is listening (SOL-222). */
+  let agentSeen = false;
   let stopping = false;
   let files = message.files.map((f) => f.ops);
   let notes: NotesState = { ...opts.notes, notes: [...(opts.notes?.notes ?? [])], tour: [...(opts.notes?.tour ?? [])] };
@@ -78,9 +80,9 @@ export function startServer(opts: ServerOptions): ReviewServer {
   const send = (ws: ServerWebSocket<SocketData>, m: ServerMessage): void => {
     ws.send(JSON.stringify(m));
   };
+  const waitingMessage = (): ServerMessage => ({ version: FORMAT_VERSION, type: "waiting", agents: waiters.size, agentSeen });
   const announceWaiting = () => {
-    const m: ServerMessage = { version: FORMAT_VERSION, type: "waiting", agents: waiters.size };
-    server.publish(UI_TOPIC, JSON.stringify(m));
+    server.publish(UI_TOPIC, JSON.stringify(waitingMessage()));
   };
 
   const notesMessage = (added?: string): NotesMessage => ({
@@ -165,6 +167,10 @@ export function startServer(opts: ServerOptions): ReviewServer {
   function wait(req: Request, srv: Server<SocketData>): Response | Promise<Response> {
     if (req.method !== "POST") return new Response("use POST", { status: 405, headers: { Allow: "POST" } });
     const closed = () => Response.json({ version: FORMAT_VERSION, closed: true } satisfies ClosedUnsent, { status: 410 });
+    if (!agentSeen && !stopping) {
+      agentSeen = true;
+      if (pending) announceWaiting();
+    }
     if (pending) {
       const doc = pending;
       pending = null;
@@ -211,7 +217,7 @@ export function startServer(opts: ServerOptions): ReviewServer {
         ws.send(payload);
         send(ws, notesMessage());
         if (focus) send(ws, focus);
-        send(ws, { version: FORMAT_VERSION, type: "waiting", agents: waiters.size });
+        send(ws, waitingMessage());
       },
       message: receive,
     },
