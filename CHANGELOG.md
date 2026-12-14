@@ -10,6 +10,9 @@ format change.
 
 ### Fixed
 
+- The `diffeon-review` skill now makes agents write the review URL in their own message before
+  they call `diffeon wait`: agents that started the review and waited in one step left the user
+  with no way to find it.
 - The changeset description uses more of a large screen: wider lines and a taller box, while the
   code keeps about 600px.
 
