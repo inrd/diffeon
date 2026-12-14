@@ -110,7 +110,10 @@ input[type="range"] { flex: 1; accent-color: var(--sky); }
 }
 .about-head .title { font-weight: 600; flex: 1; }
 .about-head .dim { font-size: 12px; }
-.about-body { padding: 0 14px 10px; font-size: 13px; max-height: 22vh; overflow: auto; max-width: 90ch; }
+/* Taller on tall screens while the code keeps ~600px; the box spans the width (scrollbar at the
+   edge), only the text lines stop at a readable length. */
+.about-body { padding: 0 14px 10px; font-size: 13px; max-height: max(22vh, min(45vh, 100vh - 600px)); overflow: auto; }
+.about-body > * { max-width: 110ch; }
 /* Markdown of note bodies and the description (SOL-205). Single line breaks are kept. */
 .md { overflow-wrap: anywhere; }
 .md > :first-child { margin-top: 0; }

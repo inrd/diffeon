@@ -8,6 +8,11 @@ format change.
 
 ## [Unreleased]
 
+### Fixed
+
+- The changeset description uses more of a large screen: wider lines and a taller box, while the
+  code keeps about 600px.
+
 ## [0.1.0] - 2026-12-13
 
 First release.
