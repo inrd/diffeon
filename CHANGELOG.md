@@ -14,6 +14,11 @@ format change.
   the session open, so a forgotten background `wait` doesn't run forever. A review sent later is
   kept for the next `wait`.
 
+### Changed
+
+- "Commit & close" now closes the review's browser tab once the agent has the review (when the
+  browser allows it; otherwise the page says to close it).
+
 ### Fixed
 
 - `j` / `n` on the last step and `k` / `p` on the first now do nothing, instead of showing that

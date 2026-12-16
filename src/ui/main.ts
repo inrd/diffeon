@@ -976,6 +976,13 @@ function sent(at: string, delivered: boolean): void {
   const what = state.lastAction === "commit" ? "Commit & close sent" : "Sent";
   const then = state.lastAction === "commit" ? " It will commit and close this session." : "";
   el.textContent = delivered ? `${what} to the agent at ${time}.${then}` : `${what} at ${time}; the agent gets it on its next \`diffeon wait\`.${then}`;
+  // Commit & close is done with this tab once the agent has the review. Browsers only let a page
+  // close a tab that a script or a link opened it in (as `diffeon` does), with no history before
+  // it; otherwise this does nothing, so the message says to close it by hand.
+  if (state.lastAction === "commit" && delivered) {
+    el.textContent += " You can close this tab.";
+    window.close();
+  }
 }
 
 // The draft survives a reload of the page (not the end of the session).
