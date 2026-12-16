@@ -16,6 +16,8 @@ format change.
 
 ### Fixed
 
+- `j` / `n` on the last step and `k` / `p` on the first now do nothing, instead of showing that
+  step again and replaying its morph.
 - The `diffeon-review` skill now has agents run `diffeon wait` in the background and end their
   turn with the review URL, the only message the user is sure to see. The URL written before a
   blocking `wait` was often folded away with the tool calls, so the user couldn't find the

@@ -342,9 +342,24 @@ function step(at: number): void {
   else show({ file: fi, region: p.region }, true);
 }
 
-const next = () => step(state.at + 1);
+/**
+ * Where next / prev go, or null past either end: there they do nothing (as their disabled buttons
+ * say), rather than show the first or last step again and replay its morph.
+ */
+const nextAt = (): number | null => (state.at + 1 < state.seq.length ? state.at + 1 : null);
 /** Back one step; after browsing off the sequence, back to the step you left. */
-const prev = () => step(state.onStep ? state.at - 1 : Math.max(0, state.at));
+const prevAt = (): number | null => {
+  const at = state.onStep ? state.at - 1 : state.at;
+  return at >= 0 ? at : null;
+};
+const next = () => {
+  const at = nextAt();
+  if (at !== null) step(at);
+};
+const prev = () => {
+  const at = prevAt();
+  if (at !== null) step(at);
+};
 
 /**
  * Browsing to a region outside the sequence's order (file list, comments, notes, focus): the
@@ -539,8 +554,8 @@ function renderBar(): void {
   // One counter for the whole sequence; "–" after browsing somewhere no step shows.
   const n = state.seq.length;
   const here = state.onStep ? state.seq[state.at] : undefined;
-  $<HTMLButtonElement>("prev").disabled = (state.onStep ? state.at - 1 : state.at) < 0;
-  $<HTMLButtonElement>("next").disabled = state.at + 1 >= n;
+  $<HTMLButtonElement>("prev").disabled = prevAt() === null;
+  $<HTMLButtonElement>("next").disabled = nextAt() === null;
   $("posLabel").textContent = stepLabel(here);
   $("posNum").textContent = n ? `${here ? state.at + 1 : "–"} / ${n}` : "";
   const after = state.seq[state.at + 1];
