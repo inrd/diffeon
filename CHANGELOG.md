@@ -8,6 +8,8 @@ format change.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Added
 
 - `diffeon wait --timeout <duration>` (`90s`, `30m`, `2h`): gives up with exit code 7 and leaves
