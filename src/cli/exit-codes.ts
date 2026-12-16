@@ -13,5 +13,7 @@ export const ExitCode = {
   SessionNotFound: 5,
   /** The review server could not start (for example, `--port` is already in use). */
   Server: 6,
+  /** `wait`: `--timeout` ran out before a review was sent. The session keeps running. */
+  WaitTimeout: 7,
 } as const;
 export type ExitCode = (typeof ExitCode)[keyof typeof ExitCode];

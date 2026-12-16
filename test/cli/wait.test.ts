@@ -219,7 +219,26 @@ describe("diffeon wait", () => {
     expect(none.code).toBe(ExitCode.SessionNotFound);
   });
 
+  test("--timeout: exit 7 and the session keeps running; a review sent later reaches the next wait", async () => {
+    const ui = await launch(repo);
+    try {
+      const timed = await wait(repo, "--session", ui.out.session, "--timeout", "0.3s").done;
+      expect(timed.code).toBe(ExitCode.WaitTimeout);
+      expect(timed.json).toEqual({ version: 1, error: { code: "wait_timeout", message: expect.stringContaining(ui.out.url) } });
+      expect(ui.p.exitCode).toBeNull();
+      // No agent is left waiting, so the review is kept rather than handed to the timed-out wait.
+      await sendUnwaited(ui.out.url, review);
+      const next = await wait(repo, "--session", ui.out.session, "--timeout", "5s").done;
+      expect(next.code).toBe(ExitCode.Ok);
+      expect(next.json).toMatchObject({ session: ui.out.session, ...review });
+    } finally {
+      ui.p.kill("SIGINT");
+      await ui.p.exited;
+    }
+  });
+
   test("exit 2 for bad arguments", async () => {
+    for (const t of ["0", "-1s", "soon", "2d", ""]) expect((await wait(repo, "--timeout", t).done).code).toBe(ExitCode.Usage);
     expect((await wait(repo, "--session", "nope").done).code).toBe(ExitCode.Usage);
     expect((await wait(repo, "extra").done).code).toBe(ExitCode.Usage);
     expect((await wait(repo, "--bogus").done).code).toBe(ExitCode.Usage);

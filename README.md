@@ -112,7 +112,8 @@ Every command prints stable JSON on stdout, logs on stderr, and never prompts.
 diffeon [<rev-range> | --staged | --worktree] [--watch] [--no-open] [--port <n>] [--notes <file.json>]
                                             # start a review session, prints {"url","session"}
 diffeon ops [<rev-range> ...] --json        # detected operations per file, no browser
-diffeon wait [--session <id>] --json        # block until the human sends their review
+diffeon wait [--session <id>] [--timeout 1h] --json
+                                            # block until the human sends their review
 diffeon note --session <id> --file src/a.ts --line 42 --text "Extracted from b.ts"
 diffeon note --session <id> --file src/a.ts --op op-7 --title "Why" --text - < why.md
 diffeon focus --session <id> src/a.ts:42    # make the UI jump there
@@ -137,6 +138,7 @@ Use `ops` to check a claim before making it, e.g. "this is a pure move": a `move
 | 4 | `wait`: the session closed before a review was sent |
 | 5 | `wait` / `note` / `focus`: no such session |
 | 6 | the review server could not start (e.g. `--port` in use) |
+| 7 | `wait`: `--timeout` ran out; the session is still open and keeps the review for the next `wait` |
 
 ### Formats
 

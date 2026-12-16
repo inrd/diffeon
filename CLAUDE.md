@@ -54,7 +54,7 @@ test/
 |---|---|
 | `diffeon [<rev-range> \| --staged \| --worktree]` | start server, open browser, print `{url, session}`. Default: worktree vs HEAD. |
 | `diffeon ops [<range>…] --json` | print ops for every changed file. No server. |
-| `diffeon wait [--session <id>] --json` | block until "Send to agent", print comments, exit 0; distinct non-zero if session closes unsent. |
+| `diffeon wait [--session <id>] [--timeout <d>] --json` | block until "Send to agent", print comments, exit 0; distinct non-zero if session closes unsent or the timeout runs out. |
 | `diffeon note [--session <id>] --file <p> (--line <n>[-<m>] \| --op <id>) --text <md \| ->` | add a note live. Also `--side`, `--title`, `--author`, `--id`. |
 | `diffeon focus [--session <id>] <path>[:<line>] [--side before\|after]` | jump the UI. |
 | `diffeon skill (show \| install \| status \| uninstall) [--agent <a>]…` | the `diffeon-review` agent skill (`src/cli/skill/SKILL.md`, embedded in the binary), installed for the same agents and folders as solilog's. |

@@ -17,8 +17,11 @@ usage:
                                                   open the review UI; prints {url, session}
                                                   --watch: update it as the worktree / index change
   diffeon ops [<rev-range> ...] [--json]          print detected operations per file
-  diffeon wait [--session <id>] [--json]          block until the review is sent; print it
-                                                  exit 4: session closed unsent, 5: no such session
+  diffeon wait [--session <id>] [--timeout <d>] [--json]
+                                                  block until the review is sent; print it
+                                                  --timeout: give up after <d> (90s, 30m, 2h)
+                                                  exit 4: session closed unsent, 5: no such session,
+                                                  7: timed out (the session keeps running)
   diffeon note [--session <id>] --file <path> (--line <n>[-<m>] | --op <id>) --text <md | ->
                [--side before|after] [--title <t>] [--author <a>] [--id <note-id>]
                                                   add a note to the running session

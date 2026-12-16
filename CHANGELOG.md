@@ -8,11 +8,18 @@ format change.
 
 ## [Unreleased]
 
+### Added
+
+- `diffeon wait --timeout <duration>` (`90s`, `30m`, `2h`): gives up with exit code 7 and leaves
+  the session open, so a forgotten background `wait` doesn't run forever. A review sent later is
+  kept for the next `wait`.
+
 ### Fixed
 
-- The `diffeon-review` skill now makes agents write the review URL in their own message before
-  they call `diffeon wait`: agents that started the review and waited in one step left the user
-  with no way to find it.
+- The `diffeon-review` skill now has agents run `diffeon wait` in the background and end their
+  turn with the review URL, the only message the user is sure to see. The URL written before a
+  blocking `wait` was often folded away with the tool calls, so the user couldn't find the
+  review. The skill also lets the browser open, unless the agent runs on another machine.
 - The changeset description uses more of a large screen: wider lines and a taller box, while the
   code keeps about 600px.
 

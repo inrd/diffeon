@@ -34,21 +34,36 @@ the code it is about, in the order that makes the change easy to follow.
 2. **Write the notes file** (format below) **outside the repository**, in a temporary directory
    of your own (inside the repo it shows up as a changed file; a shared path collides with other
    sessions).
-3. **Start the review:** `diffeon --no-open --notes <file>`, in the background. It prints
-   `{"url", "session"}` on stdout. Read stderr: a `warning:` line means a claim does not hold (fix
-   the note or the code, then restart). Use the same revision arguments as in step 1 (`--staged`,
-   `HEAD~2..HEAD`, …; the default is the worktree against `HEAD`).
-4. **Give the user the `url`, in your own message, before you wait.** The browser does not open
-   (`--no-open`) and the user does not see your tool output, so this message is the only way they
-   find the review. Write the full `url` as text, then call `diffeon wait` as a separate step:
-   don't start the review and wait in one command or one batch of calls, since `wait` blocks until
-   the user has sent the review they can't find.
-5. **Wait for the review:** `diffeon wait --session <session> --json`, right after giving the
-   `url`: the UI offers "Commit & close" only once a `wait` has called. Act on `comments` (each has
-   `file`, `side`, `lines`, `body`, and `note` when it answers one of your notes) and on `verdict`
-   (`approve`, `changes_requested` or `none`) with the free-text `summary`. Exit code 4 means the
-   user closed the review without sending. Stop the `diffeon` process you started when done.
-6. **`"action": "commit"`** means the user pressed "Commit & close": the change is approved as it
+3. **Start the review:** `diffeon --notes <file>`, in the background. It opens the user's browser
+   and prints `{"url", "session"}` on stdout. Add `--no-open` only when the browser would open
+   somewhere the user can't see it: you run on another machine than the one they sit at (SSH, a
+   cloud or remote session, a container), or they asked for no browser. Read stderr: a `warning:`
+   line means a claim does not hold (fix the note or the code, then restart). Use the same revision
+   arguments as in step 1 (`--staged`, `HEAD~2..HEAD`, …; the default is the worktree against
+   `HEAD`).
+4. **Start waiting, in the background too:** `diffeon wait --session <session> --timeout 1h
+   --json`, run as a background command that wakes you when it exits. The UI offers "Commit &
+   close" only once a `wait` has called, so start it before you hand over.
+5. **End your turn with the `url`.** Your last message of the turn is the only text the user is
+   sure to see: text written between tool calls can be folded away, and they don't see your tool
+   output. So stop there, with a short final message that gives the full `url` as text (even when
+   the browser opened: it may be behind other windows) and says you'll pick the review up when
+   they send it. Don't wait in the foreground: a blocking `wait` keeps that message from ever
+   reaching them, and most tool calls time out long before a review is done.
+
+   If you can't run a command in the background and be woken when it exits, end the turn the same
+   way but ask the user to tell you once they've sent the review, then run `diffeon wait --session
+   <session> --json`: a review sent while no `wait` runs is kept for the next one. "Commit &
+   close" is then hidden until that `wait` calls.
+6. **Act on the review** when `wait` exits. With 0 it printed the review: act on `comments` (each
+   has `file`, `side`, `lines`, `body`, and `note` when it answers one of your notes) and on
+   `verdict` (`approve`, `changes_requested` or `none`) with the free-text `summary`. Exit code 4
+   means the user closed the review without sending. Exit code 7 means the `--timeout` ran out and
+   the review is still open: tell the user in one line, with the `url`, and wait again when they
+   say they've sent it (the review isn't lost meanwhile). If the user writes to you while the
+   background `wait` still runs, answer them and leave that `wait` alone: don't start a second
+   one. Stop the `diffeon` process you started when done.
+7. **`"action": "commit"`** means the user pressed "Commit & close": the change is approved as it
    is (the review then has `verdict: "approve"` and no comments). Commit it without asking again,
    following the project's commit conventions, then stop the `diffeon` process. A non-empty
    `summary` says how to commit (the message wording, what to leave out): follow it; if it asks
